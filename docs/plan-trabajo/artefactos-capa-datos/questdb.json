@@ -1,0 +1,18 @@
+{
+  "motor": "QuestDB 8.1.1 (JDK 17)",
+  "imagen_MB": 227,
+  "rss_arranque_MiB": 487.2,
+  "rss_tras_carga_MiB": 907.1,
+  "rss_pico_G7_MiB": 884.9,
+  "ingesta_s": 3.96,
+  "ingesta_nota": "incluye la espera a que el WAL aplique: las filas NO son visibles al terminar la carga",
+  "filas": 497813,
+  "disco_tabla_MB": 781,
+  "disco_total_MB": 1200,
+  "disco_nota": "781 MB con VARCHAR (873 MB con STRING). Ademas ~400 MB de tablas de sistema: telemetry_config 50 MB, sys.text_import_log 65 MB, column_versions_purge_log 33 MB",
+  "doradas_ms": {"G1":17,"G2":146,"G3":190,"G4":332,"G5":105,"G6":659,"G7":271,"G8":101},
+  "doradas_total_ms": 1821,
+  "doradas_correctas": "7/8 con SQL natural; 8/8 solo con un rodeo",
+  "defecto_grave": "WHERE sobre el alias de un agregado en una subconsulta/CTE devuelve un resultado SILENCIOSAMENTE FALSO en vez de un error. Verificado: n=1,2,3,4 devuelven todos 0 (correcto: 195388/60579/33145/20458) y 'WHERE n>0' devuelve 1 (correcto: 309570). HAVING no esta soportado: error de sintaxis. Funcionan solo dos rodeos: envolver en 'SELECT * FROM (...)' o usar sum(case when ...).",
+  "grafana": "datasource del NUCLEO (protocolo PostgreSQL), sin plugin"
+}

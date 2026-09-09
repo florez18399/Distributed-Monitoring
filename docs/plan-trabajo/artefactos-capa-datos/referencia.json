@@ -1,0 +1,168 @@
+{
+ "G1_volumen": {
+  "ms": 0.8,
+  "cols": [
+   "filas",
+   "desde",
+   "hasta"
+  ],
+  "rows": [
+   [
+    "497813",
+    "2026-08-23 05:21:32",
+    "2026-08-26 05:21:50"
+   ]
+  ]
+ },
+ "G2_identidad_fila": {
+  "ms": 43.2,
+  "cols": [
+   "saltos",
+   "filas",
+   "sobrantes",
+   "max_rep"
+  ],
+  "rows": [
+   [
+    "497813",
+    "497813",
+    "0",
+    "1"
+   ]
+  ]
+ },
+ "G3_saltos_por_transaccion": {
+  "ms": 24.3,
+  "cols": [
+   "saltos",
+   "transacciones"
+  ],
+  "rows": [
+   [
+    "1",
+    "195388"
+   ],
+   [
+    "2",
+    "60579"
+   ],
+   [
+    "3",
+    "33145"
+   ],
+   [
+    "4",
+    "20458"
+   ]
+  ]
+ },
+ "G4_pct_multisalto": {
+  "ms": 18.6,
+  "cols": [
+   "pct"
+  ],
+  "rows": [
+   [
+    "37.81"
+   ]
+  ]
+ },
+ "G5_golden_signals": {
+  "ms": 25.3,
+  "cols": [
+   "id_recurso",
+   "peticiones",
+   "media_ms",
+   "p50",
+   "p95",
+   "p99",
+   "pct_5xx",
+   "pct_4xx"
+  ],
+  "rows": [
+   [
+    "auth-api-1",
+    "35580",
+    "679.2",
+    "207",
+    "4999",
+    "5232",
+    "5.01",
+    "0.0"
+   ],
+   [
+    "catalog-api-1",
+    "282996",
+    "1414.1",
+    "258",
+    "3616",
+    "3836",
+    "4.98",
+    "0.0"
+   ],
+   [
+    "orders-api-1",
+    "121530",
+    "3214.4",
+    "3231",
+    "3536",
+    "4999",
+    "5.04",
+    "0.0"
+   ],
+   [
+    "payments-api-1",
+    "57707",
+    "307.9",
+    "50",
+    "349",
+    "5000",
+    "49.88",
+    "0.0"
+   ]
+  ]
+ },
+ "G6_cardinalidad": {
+  "ms": 36.7,
+  "cols": [
+   "c_transaccion",
+   "c_consumer",
+   "c_source_service",
+   "c_ip_consumer",
+   "c_recurso",
+   "c_endpoint"
+  ],
+  "rows": [
+   [
+    "309570",
+    "74879",
+    "73123",
+    "28232",
+    "4",
+    "4"
+   ]
+  ]
+ },
+ "G7_esfuerzo_17_columnas": {
+  "ms": 133.4,
+  "cols": [
+   "grupos"
+  ],
+  "rows": [
+   [
+    "497813"
+   ]
+  ]
+ },
+ "G8_cadena_causal": {
+  "ms": 95.8,
+  "cols": [
+   "trazas_4_saltos"
+  ],
+  "rows": [
+   [
+    "20458"
+   ]
+  ]
+ }
+}

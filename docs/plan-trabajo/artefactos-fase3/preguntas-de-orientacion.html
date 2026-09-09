@@ -1,0 +1,642 @@
+<title>Doce decisiones abiertas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Public+Sans:ital,wght@0,400;0,500;0,700;1,400&family=JetBrains+Mono:wght@400;500;700&display=swap">
+
+<style>
+:root{
+  --ground:#F4F6F8;
+  --surface:#FFFFFF;
+  --surface-2:#EDF1F5;
+  --ink:#151A21;
+  --ink-2:#39434E;
+  --muted:#5A6672;
+  --rule:#D6DDE4;
+  --rule-soft:#E5EAEF;
+  --accent:#2B4ACB;
+  --accent-soft:#E7EBFA;
+  --open:#8A6008;
+  --open-soft:#F6EEDB;
+  --root:#7A2E52;
+  --root-soft:#F7E9EF;
+  --shadow:0 1px 2px rgba(21,26,33,.05), 0 8px 24px -16px rgba(21,26,33,.22);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#11161C;
+    --surface:#181F27;
+    --surface-2:#1F2831;
+    --ink:#E7EDF3;
+    --ink-2:#BCC7D2;
+    --muted:#8D9AA7;
+    --rule:#2B353F;
+    --rule-soft:#232C35;
+    --accent:#8DA4FF;
+    --accent-soft:#1D2740;
+    --open:#DCA92F;
+    --open-soft:#2B2416;
+    --root:#E093B2;
+    --root-soft:#31202A;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px -18px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#11161C;
+  --surface:#181F27;
+  --surface-2:#1F2831;
+  --ink:#E7EDF3;
+  --ink-2:#BCC7D2;
+  --muted:#8D9AA7;
+  --rule:#2B353F;
+  --rule-soft:#232C35;
+  --accent:#8DA4FF;
+  --accent-soft:#1D2740;
+  --open:#DCA92F;
+  --open-soft:#2B2416;
+  --root:#E093B2;
+  --root-soft:#31202A;
+  --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 28px -18px rgba(0,0,0,.8);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--ground);
+  color:var(--ink);
+  font-family:"Public Sans","Helvetica Neue",Arial,sans-serif;
+  font-size:16.5px;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent)}
+code,.mono{
+  font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:.86em;
+}
+code{
+  background:var(--surface-2);
+  padding:.1em .35em;
+  border-radius:3px;
+  color:var(--ink-2);
+}
+
+/* ---------- shell ---------- */
+.wrap{max-width:1240px;margin:0 auto;padding:0 28px 96px}
+
+/* ---------- hero ---------- */
+.hero{
+  padding:72px 0 40px;
+  border-bottom:1px solid var(--rule);
+  display:grid;
+  gap:28px;
+}
+.eyebrow{
+  font-family:"JetBrains Mono",monospace;
+  font-size:11.5px;
+  letter-spacing:.16em;
+  text-transform:uppercase;
+  color:var(--muted);
+}
+h1{
+  font-family:"Fraunces","Iowan Old Style",Georgia,serif;
+  font-variation-settings:"SOFT" 0,"WONK" 1,"opsz" 120;
+  font-weight:600;
+  font-size:clamp(38px,6vw,62px);
+  line-height:1.02;
+  letter-spacing:-.02em;
+  margin:0;
+  text-wrap:balance;
+  max-width:16ch;
+}
+.standfirst{
+  max-width:64ch;
+  font-size:19px;
+  line-height:1.62;
+  color:var(--ink-2);
+  margin:0;
+}
+.standfirst strong{color:var(--ink);font-weight:600}
+.meta{
+  display:flex;flex-wrap:wrap;gap:8px 26px;
+  font-family:"JetBrains Mono",monospace;
+  font-size:12px;color:var(--muted);
+  padding-top:4px;
+}
+.meta b{color:var(--ink-2);font-weight:500}
+
+/* ---------- dependency map ---------- */
+.map{
+  margin:44px 0 0;
+  background:var(--surface);
+  border:1px solid var(--rule);
+  border-radius:8px;
+  box-shadow:var(--shadow);
+  padding:26px 26px 20px;
+}
+.map h2{
+  font-family:"Public Sans",sans-serif;
+  font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--muted);font-weight:700;margin:0 0 4px;
+}
+.map p{margin:0 0 18px;color:var(--ink-2);font-size:15px;max-width:70ch}
+.mapscroll{overflow-x:auto}
+.mapscroll svg{display:block;min-width:470px;max-width:640px;width:100%;height:auto}
+
+/* ---------- layout ---------- */
+.cols{
+  display:grid;
+  grid-template-columns:210px minmax(0,1fr);
+  gap:56px;
+  margin-top:56px;
+  align-items:start;
+}
+@media (max-width:920px){ .cols{grid-template-columns:1fr;gap:32px} .rail{position:static} }
+
+.rail{position:sticky;top:28px}
+.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.rail a{
+  display:grid;grid-template-columns:22px 1fr;gap:8px;align-items:baseline;
+  text-decoration:none;color:var(--muted);
+  padding:6px 8px;border-radius:5px;font-size:14px;line-height:1.35;
+  border-left:2px solid transparent;
+}
+.rail a:hover{background:var(--surface-2);color:var(--ink)}
+.rail a .k{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--accent);font-weight:500}
+.rail a.on{color:var(--ink);border-left-color:var(--accent);background:var(--surface-2)}
+.rail .railhead{
+  font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--muted);padding:0 8px 10px;
+  border-bottom:1px solid var(--rule);margin-bottom:10px;
+}
+
+/* ---------- blocks ---------- */
+.block{margin:0 0 20px;scroll-margin-top:24px}
+.block + .block{margin-top:60px}
+.blockhead{
+  display:flex;align-items:baseline;gap:14px;
+  padding-bottom:12px;margin-bottom:24px;
+  border-bottom:1.5px solid var(--ink);
+}
+.blockhead .letter{
+  font-family:"Fraunces",Georgia,serif;
+  font-variation-settings:"WONK" 1;
+  font-size:34px;font-weight:700;line-height:1;color:var(--accent);
+}
+.blockhead h2{
+  font-family:"Fraunces",Georgia,serif;
+  font-variation-settings:"SOFT" 0,"WONK" 1,"opsz" 60;
+  font-size:25px;font-weight:600;margin:0;letter-spacing:-.01em;line-height:1.15;
+}
+
+/* ---------- question card ---------- */
+.q{
+  background:var(--surface);
+  border:1px solid var(--rule);
+  border-radius:8px;
+  box-shadow:var(--shadow);
+  padding:26px 28px 24px;
+  margin-bottom:20px;
+  scroll-margin-top:24px;
+}
+.q.is-root{border-color:var(--root);border-width:1px}
+.qtop{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.chip{
+  font-family:"JetBrains Mono",monospace;
+  font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  padding:3px 8px;border-radius:3px;font-weight:500;white-space:nowrap;
+}
+.chip.id{background:var(--accent-soft);color:var(--accent);font-weight:700;letter-spacing:.06em}
+.chip.open{background:var(--open-soft);color:var(--open)}
+.chip.root{background:var(--root-soft);color:var(--root);font-weight:700}
+.chip.task{background:var(--surface-2);color:var(--muted)}
+.q h3{
+  font-family:"Fraunces",Georgia,serif;
+  font-variation-settings:"SOFT" 0,"WONK" 1,"opsz" 40;
+  font-size:23px;font-weight:600;line-height:1.24;letter-spacing:-.012em;
+  margin:0 0 14px;text-wrap:balance;max-width:34ch;
+}
+.q p{margin:0 0 14px;max-width:68ch;color:var(--ink-2)}
+.q p strong{color:var(--ink);font-weight:600}
+.q > p:last-child{margin-bottom:0}
+
+.blocks{
+  font-size:14px;color:var(--muted);
+  border-left:2px solid var(--rule);padding-left:12px;margin:0 0 16px;
+}
+.blocks b{color:var(--ink-2);font-weight:600}
+
+/* ---------- options table ---------- */
+.opts{overflow-x:auto;margin:0 0 18px}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px}
+th{
+  text-align:left;font-family:"Public Sans",sans-serif;font-weight:700;
+  font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+  padding:0 14px 8px 0;border-bottom:1px solid var(--rule);
+}
+th:last-child,td:last-child{padding-right:0}
+td{
+  padding:12px 14px 12px 0;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top;color:var(--ink-2);
+}
+tr:last-child td{border-bottom:none}
+td:first-child{color:var(--ink);font-weight:500;width:30%;min-width:150px}
+td strong{color:var(--ink);font-weight:600}
+
+/* ---------- recommendation ---------- */
+.rec{
+  background:var(--accent-soft);
+  border-left:3px solid var(--accent);
+  border-radius:0 5px 5px 0;
+  padding:14px 18px;margin:0;
+}
+.rec p{margin:0;max-width:66ch;color:var(--ink)}
+.rec p + p{margin-top:9px}
+.rec .lead{font-weight:700;color:var(--accent)}
+
+/* ---------- evidence note ---------- */
+.note{
+  border-left:3px solid var(--open);
+  background:var(--open-soft);
+  border-radius:0 5px 5px 0;
+  padding:14px 18px;margin:0 0 18px;
+}
+.note .lead{
+  display:block;font-family:"JetBrains Mono",monospace;
+  font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--open);font-weight:700;margin-bottom:7px;
+}
+.note p{margin:0;font-size:15px;max-width:68ch}
+.note p + p{margin-top:9px}
+
+/* ---------- code sample ---------- */
+pre{
+  background:var(--surface-2);border:1px solid var(--rule-soft);
+  border-radius:5px;padding:12px 14px;overflow-x:auto;margin:0 0 16px;
+  font-family:"JetBrains Mono",monospace;font-size:13px;line-height:1.55;color:var(--ink-2);
+}
+
+/* ---------- closing ---------- */
+.close{
+  margin-top:64px;padding-top:28px;border-top:1.5px solid var(--ink);
+}
+.close h2{
+  font-family:"Fraunces",Georgia,serif;font-variation-settings:"WONK" 1;
+  font-size:22px;font-weight:600;margin:0 0 14px;
+}
+.close ol{margin:0 0 18px;padding-left:20px;max-width:66ch;color:var(--ink-2)}
+.close li{margin-bottom:7px}
+.close .src{font-size:14px;color:var(--muted);margin:0}
+
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+
+  <header class="hero">
+    <div class="eyebrow">Banco experimental de trazas · documento 12 del plan</div>
+    <h1>Doce decisiones abiertas</h1>
+    <p class="standfirst">Esto no es una lista de tareas. Son las decisiones que <strong>nadie ha tomado todavía</strong> y que, cada una, cambian lo que el banco produce. Están escritas como preguntas porque su respuesta es de diseño experimental, no de implementación. Cada una lleva qué bloquea, sus opciones con la consecuencia real de elegirlas, y una recomendación razonada.</p>
+    <div class="meta">
+      <span><b>Versión del plan</b> 0.12.0</span>
+      <span><b>Fecha</b> 31 ago 2026</span>
+      <span><b>Sin responder</b> 12 de 12</span>
+      <span><b>Raíces</b> A1 · C1</span>
+    </div>
+  </header>
+
+  <section class="map">
+    <h2>Dependencias</h2>
+    <p>Las preguntas no son independientes. Dos son raíces —no dependen de ninguna otra y condicionan al resto—, y responderlas primero evita trabajo que luego haya que deshacer.</p>
+    <div class="mapscroll">
+      <svg viewBox="0 0 490 212" role="img" aria-label="Mapa de dependencias. A1 condiciona a D1. C1 condiciona a E1 y a F2. B1 condiciona a F1. A1 y C1 son las raices.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 1 L9 5 L0 9 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <g style="color:var(--rule)" stroke="currentColor" stroke-width="1.5" fill="none" marker-end="url(#ar)" stroke-linejoin="round">
+          <path d="M178 43 L280 43"/>
+          <path d="M178 105 L218 105 Q224 105 224 99 L224 94 Q224 88 230 88 L280 88"/>
+          <path d="M178 105 L218 105 Q224 105 224 111 L224 132 Q224 138 230 138 L280 138"/>
+          <path d="M178 182 L280 182"/>
+        </g>
+
+        <g font-family="JetBrains Mono, monospace">
+          <rect x="20" y="22" width="158" height="42" rx="5" fill="var(--root-soft)" stroke="var(--root)" stroke-width="1.5"/>
+          <text x="34" y="41" font-size="14" font-weight="700" fill="var(--root)">A1</text>
+          <text x="34" y="55" font-size="10" fill="var(--root)">unidad de analisis</text>
+
+          <rect x="20" y="84" width="158" height="42" rx="5" fill="var(--root-soft)" stroke="var(--root)" stroke-width="1.5"/>
+          <text x="34" y="103" font-size="14" font-weight="700" fill="var(--root)">C1</text>
+          <text x="34" y="117" font-size="10" fill="var(--root)">que fallos</text>
+
+          <rect x="20" y="164" width="158" height="36" rx="5" fill="var(--surface-2)" stroke="var(--rule)" stroke-width="1.5"/>
+          <text x="34" y="187" font-size="13" font-weight="500" fill="var(--ink-2)">B1</text>
+          <text x="60" y="187" font-size="10" fill="var(--muted)">n.º de arquitecturas</text>
+
+          <rect x="284" y="27" width="186" height="32" rx="5" fill="var(--surface-2)" stroke="var(--rule)"/>
+          <text x="298" y="47" font-size="13" font-weight="500" fill="var(--ink-2)">D1</text>
+          <text x="324" y="47" font-size="10" fill="var(--muted)">ventana y stride</text>
+
+          <rect x="284" y="72" width="186" height="32" rx="5" fill="var(--surface-2)" stroke="var(--rule)"/>
+          <text x="298" y="92" font-size="13" font-weight="500" fill="var(--ink-2)">E1</text>
+          <text x="324" y="92" font-size="10" fill="var(--muted)">Prometheus</text>
+
+          <rect x="284" y="122" width="186" height="32" rx="5" fill="var(--surface-2)" stroke="var(--rule)"/>
+          <text x="298" y="142" font-size="13" font-weight="500" fill="var(--ink-2)">F2</text>
+          <text x="324" y="142" font-size="10" fill="var(--muted)">broker compartido</text>
+
+          <rect x="284" y="166" width="186" height="32" rx="5" fill="var(--surface-2)" stroke="var(--rule)"/>
+          <text x="298" y="186" font-size="13" font-weight="500" fill="var(--ink-2)">F1</text>
+          <text x="324" y="186" font-size="10" fill="var(--muted)">tamano de Kafka</text>
+
+          <text x="20" y="14" font-size="9" letter-spacing="1.3" fill="var(--root)">RAICES</text>
+          <text x="284" y="14" font-size="9" letter-spacing="1.3" fill="var(--muted)">CONDICIONADAS</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <div class="cols">
+    <nav class="rail" aria-label="Índice de bloques">
+      <div class="railhead">Bloques</div>
+      <ol>
+        <li><a href="#a"><span class="k">A</span><span>Unidad de análisis</span></a></li>
+        <li><a href="#b"><span class="k">B</span><span>Topología</span></a></li>
+        <li><a href="#c"><span class="k">C</span><span>Fallos y ground truth</span></a></li>
+        <li><a href="#d"><span class="k">D</span><span>Series y datasets</span></a></li>
+        <li><a href="#e"><span class="k">E</span><span>Observabilidad</span></a></li>
+        <li><a href="#f"><span class="k">F</span><span>Escala y presupuesto</span></a></li>
+      </ol>
+    </nav>
+
+    <main>
+
+      <!-- ============ A ============ -->
+      <section class="block" id="a">
+        <div class="blockhead"><span class="letter">A</span><h2>Unidad de análisis — qué es «un evento» para esta tesis</h2></div>
+
+        <article class="q is-root" id="a1">
+          <div class="qtop">
+            <span class="chip id">A1</span>
+            <span class="chip root">Raíz</span>
+            <span class="chip open">Sin responder</span>
+            <span class="chip task">T-DUP7</span>
+          </div>
+          <h3>¿La serie temporal cuenta transacciones o saltos?</h3>
+          <p><code>banco.trazas</code> tiene <strong>una fila por salto</strong>: la identidad de fila es (<code>id_transaccion</code>, <code>id_recurso</code>), y hoy hay <strong>1,609 saltos por transacción</strong> en la arquitectura A —invariante estable en dos regímenes de carga que difieren ×6—. Toda la Fase 5 se apoya en un conteo por ventana, pero nunca se ha dicho de qué.</p>
+          <p class="blocks"><b>Bloquea:</b> el job de ventaneo de Fase 5, y con él el Eje 2 entero.</p>
+
+          <div class="note">
+            <span class="lead">Evidencia nueva · 31 ago 2026</span>
+            <p>Al desplegar la arquitectura B esta pregunta dejó de ser teórica. La comprobación G2 del banco —«0 duplicados sobre (<code>id_transaccion</code>, <code>id_recurso</code>)», establecida por T-DUP1— <strong>falló</strong>, y no por un defecto: en B, <code>ledger-api</code> es llamado por <code>inventory-api</code> <em>y</em> por <code>pricing-api</code> dentro de la misma transacción. Esas dos filas no son un duplicado: son dos saltos distintos al mismo destino.</p>
+            <p>La identidad de fila que T-DUP1 estableció era correcta <strong>solo mientras toda topología fuera un árbol</strong>. Para una topología arbitraria hay que incluir al llamador: (<code>id_transaccion</code>, <code>id_recurso</code>, <code>id_consumer</code>). Consecuencia directa: en una DAG, «cuántos saltos» y «cuántas transacciones» divergen mucho más que en una cadena —A mide <strong>1,609</strong> saltos/transacción y B <strong>4,03</strong>—. Elegir una sola unidad hace que las dos arquitecturas no sean comparables entre sí, que es justamente el eje de la tesis.</p>
+          </div>
+
+          <div class="opts"><table>
+            <thead><tr><th>Opción</th><th>Consecuencia</th></tr></thead>
+            <tbody>
+              <tr><td>Transacciones<br><span class="mono" style="color:var(--muted)">uniqExact(id_transaccion)</span></td><td>Es la unidad de negocio: una petición de usuario, un evento. Pero un <em>retry storm</em> o una propagación en cascada —que multiplican saltos sin crear transacciones nuevas— se vuelven <strong>invisibles</strong> en la serie.</td></tr>
+              <tr><td>Saltos<br><span class="mono" style="color:var(--muted)">count()</span></td><td>Captura la propagación, que es la mitad del objeto de estudio. Pero un fallo que tumba transacciones enteras se <strong>diluye</strong>: perder una transacción de 4 saltos y una de 1 no se distingue de perder dos de 2,5.</td></tr>
+              <tr><td>Ambas, como dos estadísticos</td><td>El formato largo de <code>banco.series</code> hace que añadir un estadístico no cueste esquema —por eso se eligió (T-CD6)—. El cociente saltos/transacción se vuelve <strong>una serie más</strong>, y es justo la que delata la amplificación.</td></tr>
+            </tbody>
+          </table></div>
+
+          <div class="rec">
+            <p><span class="lead">Recomendación: las dos, y además el cociente.</span> El coste marginal es cero en formato largo, y la diferencia entre ambas <em>es señal</em>, no ruido: una campaña que dispare <code>saltos/transacción</code> de 1,61 a 3,0 sin mover el conteo de transacciones es exactamente la firma de un retry storm. Descartar una de las dos ahora es tirar esa firma antes de haberla visto.</p>
+          </div>
+        </article>
+
+        <article class="q" id="a2">
+          <div class="qtop"><span class="chip id">A2</span><span class="chip open">Sin responder</span><span class="chip task">T-035</span></div>
+          <h3>¿«Saltos por transacción» entra en el vector de complejidad?</h3>
+          <p>El vector es hoy estructural y <strong>declarado</strong>: |V|, |E|, profundidad, fan-out/fan-in máximos, tipos de nodo y arista, proporción stateful. Se calcula del manifiesto sin desplegar nada. «Saltos por transacción» es <strong>medido</strong>: sale de las trazas y depende de las probabilidades de llamada, no solo del grafo.</p>
+          <p class="blocks"><b>Bloquea:</b> T-035, y la comparabilidad entre arquitecturas de Fase 7.</p>
+          <div class="opts"><table>
+            <thead><tr><th>Opción</th><th>Consecuencia</th></tr></thead>
+            <tbody>
+              <tr><td>No entra</td><td>El vector sigue siendo puramente declarativo y calculable antes de desplegar. Pero dos arquitecturas con el mismo grafo y probabilidades distintas (0,4 frente a 0,95) tienen el <strong>mismo vector</strong> y comportamiento radicalmente distinto.</td></tr>
+              <tr><td>Como métrica <strong>declarada</strong></td><td>La esperanza analítica del número de saltos, derivable de las probabilidades del manifiesto. Sigue siendo calculable sin desplegar y sí distingue esos dos casos. Para la arquitectura A: <span class="mono">1 + 0,4 + 0,4·0,5 + 0,4·0,5·0,8 = <strong>1,76</strong></span> esperado contra <strong>1,609</strong> medido.</td></tr>
+              <tr><td>Como métrica <strong>medida</strong></td><td>Es la verdad, pero exige haber desplegado y generado tráfico; deja de poder usarse para <em>predecir</em> el coste de una arquitectura antes de levantarla.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="rec">
+            <p><span class="lead">Recomendación: las dos, y separadas.</span> El vector declarado gana una entrada (<code>saltos_esperados</code>, calculable del manifiesto) y el informe de cada arquitectura registra además el medido.</p>
+            <p>La <strong>brecha entre ambos</strong> es un dato en sí: mide cuánta cadena se está perdiendo por errores —los 5xx que cortan la propagación antes de tiempo—, y es un indicador de salud que hoy nadie está mirando.</p>
+          </div>
+        </article>
+
+        <article class="q" id="a3">
+          <div class="qtop"><span class="chip id">A3</span><span class="chip open">Sin responder</span></div>
+          <h3>¿Qué se etiqueta como anómalo: la ventana, la transacción o el servicio?</h3>
+          <p>Fase 4 inyecta un fallo en un <em>servicio</em> durante un <em>intervalo</em>. Fase 7 evalúa modelos que puntúan <em>ventanas</em>. La traducción entre ambos no está escrita en ninguna parte.</p>
+          <p class="blocks"><b>Bloquea:</b> el dashboard 6.2, el formato de <code>banco.datasets</code> y la métrica de evaluación de Fase 7 —precisión y recall se calculan sobre algo, y ese algo no está definido.</p>
+          <div class="rec">
+            <p><span class="lead">Recomendación: la ventana, con el servicio como atributo.</span> Es lo que consumen los cuatro modelos, y permite dos métricas distintas sin recalcular nada: detección (¿marcó la ventana?) y <strong>localización</strong> (¿acertó el servicio?).</p>
+            <p>La segunda es la que hace interesante a GDN frente a USAD, y se pierde entera si el ground truth solo dice «hubo anomalía».</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ B ============ -->
+      <section class="block" id="b">
+        <div class="blockhead"><span class="letter">B</span><h2>Topología — cuántas arquitecturas y cómo se comparan</h2></div>
+
+        <article class="q" id="b1">
+          <div class="qtop"><span class="chip id">B1</span><span class="chip open">Sin responder</span></div>
+          <h3>¿Cuántas arquitecturas entran en el estudio final?</h3>
+          <p>El plan propone <strong>3 piloto</strong>: A cadena lineal, B DAG con fan-out/fan-in, C multi-tier asíncrono. El presupuesto medido admite <strong>7 más</strong> de cuatro nodos con el margen actual de 8 500 Mi.</p>
+          <p class="blocks"><b>Bloquea:</b> el diseño de la matriz experimental de Fase 7 y el cronograma.</p>
+          <div class="opts"><table>
+            <thead><tr><th>Opción</th><th>Consecuencia</th></tr></thead>
+            <tbody>
+              <tr><td>Las 3 piloto</td><td>Es lo comprometido. Con tres puntos, cualquier afirmación del tipo «la métrica de complejidad X predice la detectabilidad» tiene <strong>tres observaciones</strong>: no se sostiene estadísticamente, solo ilustrativamente.</td></tr>
+              <tr><td>6–8 arquitecturas</td><td>Convierte «la arquitectura» en una <strong>variable con rango</strong>, que es lo que §3.4 dice que la tesis necesita. El coste marginal es bajo: el chart ya las genera desde el manifiesto y cada una cuesta ~1 200 Mi.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="rec">
+            <p><span class="lead">Recomendación: las 3 piloto para cerrar el método, y luego 3–5 variantes baratas.</span> Mismos tipos de nodo, distinto grafo: cadena de 6, estrella, doble diamante, ciclo.</p>
+            <p>Variar solo la topología manteniendo todo lo demás constante es el diseño que permite atribuir las diferencias a la complejidad y no al escenario.</p>
+          </div>
+        </article>
+
+        <article class="q" id="b2">
+          <div class="qtop"><span class="chip id">B2</span><span class="chip open">Sin responder</span><span class="chip task">T-018</span></div>
+          <h3>¿El vector de complejidad se emite como artefacto por despliegue?</h3>
+          <p>Hoy <code>capacidad.py</code> lo calcula al vuelo pero no lo guarda en ninguna parte. Fase 7 y GDN necesitan el grafo como <strong>entrada estructural</strong>, no como salida de consola.</p>
+          <div class="rec">
+            <p><span class="lead">Recomendación: sí, y en la base de datos.</span> Mismo argumento que cerró T-CD6: una tabla <code>banco.arquitecturas</code> (id, manifiesto, vector, fecha de despliegue) cuesta cero infraestructura y convierte en consulta lo que si no es un fichero suelto por despliegue. Es también lo que hace posible el panel 8.1 sin inventar otra fuente de datos.</p>
+          </div>
+        </article>
+
+        <article class="q" id="b3">
+          <div class="qtop"><span class="chip id">B3</span><span class="chip open">Sin responder</span><span class="chip task">T-027</span></div>
+          <h3>¿Se miden los costes de <span class="mono">stateful-service</span>, <span class="mono">cache</span> y <span class="mono">queue</span> antes de la arquitectura C?</h3>
+          <p><code>capacidad.py</code> los marca hoy como <strong>proyectados, no medidos</strong>. Desde el 31 de agosto hay un nodo <code>cache</code> real corriendo —<code>catalogo-cache</code> en la arquitectura B— del que se puede sacar la primera medida.</p>
+          <div class="rec">
+            <p><span class="lead">Recomendación: sí, empezando por <code>cache</code>, que ya está desplegado.</span> Es media hora de trabajo y quita la única marca de «proyectado» que hoy contamina el presupuesto de B.</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ C ============ -->
+      <section class="block" id="c">
+        <div class="blockhead"><span class="letter">C</span><h2>Fallos y ground truth</h2></div>
+
+        <article class="q is-root" id="c1">
+          <div class="qtop"><span class="chip id">C1</span><span class="chip root">Raíz</span><span class="chip open">Sin responder</span></div>
+          <h3>¿El catálogo de 20 fallos se implementa entero, o se recorta?</h3>
+          <p>Fase 4 lista <strong>20 tipos</strong> de fallo con su mecanismo de inyección. Implementarlos todos con rigor es, según los propios riesgos de esa fase, el mayor consumidor de tiempo del plan.</p>
+          <p class="blocks"><b>Bloquea:</b> la Fase 4 entera —y, en cascada, E1 y F2.</p>
+          <div class="opts"><table>
+            <thead><tr><th>Opción</th><th>Consecuencia</th></tr></thead>
+            <tbody>
+              <tr><td>Los 20</td><td>Taxonomía completa y defendible. Riesgo real de que la Fase 7 se quede sin tiempo.</td></tr>
+              <tr><td>Subconjunto por <strong>capa</strong><br><span class="mono" style="color:var(--muted)">2–3 por L1 / L2 / L3</span></td><td>Cubre los tres mecanismos de inyección y permite decir algo sobre <em>dónde</em> falla la detección, no solo sobre <em>si</em> falla.</td></tr>
+              <tr><td>Subconjunto por <strong>firma en la serie</strong></td><td>Elegir los fallos que producen firmas distinguibles entre sí —nivel, dispersión, forma, calidad: las cuatro familias del Eje 2—. Es el criterio que conecta Fase 4 con Fase 5.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="rec">
+            <p><span class="lead">Recomendación: el tercero, con el segundo como restricción.</span> Elegir 6–8 fallos tales que cubran las tres capas <em>y</em> cada uno active una familia distinta del catálogo de estadísticos.</p>
+            <p>Un fallo que no vuelve observable ningún estadístico que no lo fuera ya no aporta nada al experimento, por muy citado que esté en la literatura.</p>
+          </div>
+        </article>
+
+        <article class="q" id="c2">
+          <div class="qtop"><span class="chip id">C2</span><span class="chip open">Sin responder</span></div>
+          <h3>¿El ground truth se anota por inyección o por observación?</h3>
+          <div class="rec">
+            <p><span class="lead">Recomendación: por inyección, y verificar por observación.</span> El CRD de Chaos Mesh tiene la ventana exacta y es la verdad por construcción.</p>
+            <p>Pero la comprobación dirigida que pide el checklist de Fase 4 —«confirmar el síntoma esperado en las trazas»— debe ser un <strong>requisito de aceptación</strong>: un fallo inyectado que no deja síntoma no es ground truth, es una etiqueta falsa positiva que envenena la evaluación de los cuatro modelos.</p>
+          </div>
+        </article>
+
+        <article class="q" id="c3">
+          <div class="qtop"><span class="chip id">C3</span><span class="chip open">Sin responder</span><span class="chip task">T-D1</span></div>
+          <h3>¿Cuál es el sustituto de la verificación externa de trazas?</h3>
+          <p><code>consumer-test</code> lee del <em>topic</em> de Kafka y es hoy la única comprobación del pipeline <strong>independiente</strong> de ClickHouse. Con el recorte D hay uno solo en todo el banco, y está en <code>arq-a</code>: la arquitectura B <strong>no tiene verificación externa</strong>.</p>
+          <div class="opts"><table>
+            <thead><tr><th>Opción</th><th>Consecuencia</th></tr></thead>
+            <tbody>
+              <tr><td>Uno por arquitectura</td><td>128 Mi × N. Recupera la simetría, revierte el recorte D.</td></tr>
+              <tr><td>Ninguno; comparar con el <code>access.log</code></td><td>Coste cero: contar líneas del <code>access.log</code> de un Envoy y contrastarlas con las filas en ClickHouse para esa ventana. Es una verificación <strong>de extremo a extremo real</strong>, no del transporte.</td></tr>
+              <tr><td>Uno itinerante</td><td>Un solo <code>consumer-test</code> que se apunta al broker de la arquitectura que se esté verificando.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="rec">
+            <p><span class="lead">Recomendación: la segunda.</span> Cuenta lo que de verdad importa —¿llegó a la base de datos lo que Envoy escribió?— y no cuesta memoria. <code>consumer-test</code> verifica el transporte, que es el eslabón que menos falla.</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ D ============ -->
+      <section class="block" id="d">
+        <div class="blockhead"><span class="letter">D</span><h2>Series y datasets</h2></div>
+
+        <article class="q" id="d1">
+          <div class="qtop"><span class="chip id">D1</span><span class="chip open">Sin responder</span><span class="chip task">depende de A1</span></div>
+          <h3>¿Ventana y stride fijos o barrido?</h3>
+          <p><code>banco.datasets</code> ya los guarda como columnas, así que el barrido no cuesta esquema. Pero cada combinación es un dataset entero y un entrenamiento de los cuatro modelos.</p>
+          <div class="rec">
+            <p><span class="lead">Recomendación: tres ventanas —30 s, 60 s, 300 s— con stride = ventana/2.</span> Suficiente para mostrar que la elección de ventana cambia el resultado —que es un hallazgo publicable en sí— sin multiplicar por diez el cómputo de Fase 7.</p>
+          </div>
+        </article>
+
+        <article class="q" id="d2">
+          <div class="qtop"><span class="chip id">D2</span><span class="chip open">Sin responder</span></div>
+          <h3>¿<span class="mono">train</span> y <span class="mono">test</span> se separan por tiempo o por campaña?</h3>
+          <p><code>banco.datasets.particion</code> acepta <code>train</code>/<code>test</code>/<code>mixto</code>, pero no dice con qué criterio se reparte.</p>
+          <div class="rec">
+            <p><span class="lead">Recomendación: por campaña, no por tiempo.</span> Partir por tiempo dentro de una campaña deja fugas: el modelo ve el mismo fallo en entrenamiento y en evaluación.</p>
+            <p>Partir por campaña —entreno con las campañas 1–3, evalúo en la 4— responde a la pregunta que de verdad interesa (¿generaliza a un fallo que no vio?) y es lo que hace comparable el eje «horizonte de entrenamiento» de Fase 7.</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ E ============ -->
+      <section class="block" id="e">
+        <div class="blockhead"><span class="letter">E</span><h2>Observabilidad</h2></div>
+
+        <article class="q" id="e1">
+          <div class="qtop"><span class="chip id">E1</span><span class="chip open">Sin responder</span><span class="chip task">depende de C1</span></div>
+          <h3>¿Hace falta Prometheus para el panel de salud?</h3>
+          <p>El panel 6.1 quiere saturación <strong>por pod</strong>: CPU, memoria, reinicios. Eso no está en las trazas —las trazas dicen latencia y error, no consumo.</p>
+          <div class="opts"><table>
+            <thead><tr><th>Opción</th><th>Consecuencia</th></tr></thead>
+            <tbody>
+              <tr><td>Sí</td><td>300–500 Mi más en el piso global. Da la métrica real y la correlación saturación↔latencia, que es la mitad del argumento de los fallos L2.</td></tr>
+              <tr><td>No; usar <code>banco-metrics</code></td><td>Ya existe, cuesta cero y mide el host y los contenedores. Pero es una herramienta de línea de comandos: no hay <em>datasource</em> de Grafana que la lea.</td></tr>
+              <tr><td>No, y declararlo</td><td>El panel 6.1 se limita a lo que las trazas ven.</td></tr>
+            </tbody>
+          </table></div>
+          <div class="rec">
+            <p><span class="lead">Recomendación: no todavía, y decidirlo con datos.</span> Con Chaos Mesh ya medido —75 Mi en reposo, no los 500 supuestos— hay margen de sobra para Prometheus.</p>
+            <p>Pero la pregunta real es si Fase 4 necesita la métrica de saturación <strong>como ground truth</strong> de los fallos L2. Si la respuesta es sí, deja de ser un panel bonito y pasa a ser infraestructura obligatoria. <strong>Responder C1 primero.</strong></p>
+          </div>
+        </article>
+
+        <article class="q" id="e2">
+          <div class="qtop"><span class="chip id">E2</span><span class="chip open">Sin responder</span></div>
+          <h3>¿El panel comparativo lleva su propia tabla de resultados?</h3>
+          <div class="rec">
+            <p><span class="lead">Recomendación: sí</span>, por el mismo argumento que cerró T-CD6: el motor ya está, el coste marginal es cero, y la alternativa —ficheros de resultados por ejecución— reintroduce a mano el problema de reproducibilidad que <code>banco.datasets</code> acaba de resolver.</p>
+          </div>
+        </article>
+      </section>
+
+      <!-- ============ F ============ -->
+      <section class="block" id="f">
+        <div class="blockhead"><span class="letter">F</span><h2>Escala y presupuesto</h2></div>
+
+        <article class="q" id="f1">
+          <div class="qtop"><span class="chip id">F1</span><span class="chip open">Sin responder</span><span class="chip task">T-K1</span></div>
+          <h3>¿Cuánto Kafka?</h3>
+          <p>La mitad de versión de T-K1 está cerrada (<code>apache/kafka:4.3.1</code>). Queda el tamaño: hoy son 656 Mi de <code>requests</code> y 896 Mi de <code>limits</code> <strong>por arquitectura</strong>, y es el término más caro del modelo — el 55 % del coste de una arquitectura.</p>
+          <p class="blocks"><b>Bloquea:</b> cuántas arquitecturas caben, es decir B1.</p>
+          <div class="rec">
+            <p><span class="lead">Recomendación: medir bajo carga de campaña, no en reposo.</span> El broker está en 630 Mi ahora mismo con tráfico nominal; con retención de 2 h y un solo <em>topic</em> de un solo consumidor, la sospecha razonable es que el dimensionamiento actual es una herencia de la JVM por defecto y no una necesidad.</p>
+            <p>Si baja a 384 Mi, caben <strong>tres arquitecturas más</strong> en el mismo host.</p>
+          </div>
+        </article>
+
+        <article class="q" id="f2">
+          <div class="qtop"><span class="chip id">F2</span><span class="chip open">Sin responder</span><span class="chip task">T-708 · depende de C1</span></div>
+          <h3>¿Se mantiene una infraestructura de ingesta por arquitectura?</h3>
+          <p>Ya está decidido que sí —un broker por arquitectura— y el motivo está escrito: Kafka es blanco de fallo en Fase 4, y compartirlo haría que un fallo inyectado en una arquitectura alcanzara a todas. Compartirlo permitiría <strong>15</strong> arquitecturas en vez de 7.</p>
+          <div class="rec">
+            <p><span class="lead">La pregunta abierta no es si compartir, sino si Kafka es blanco de fallo de verdad.</span> Si ningún fallo del catálogo que se elija en C1 ataca el transporte, el argumento del aislamiento se cae y compartir el broker duplica la capacidad del banco por cero coste conceptual.</p>
+            <p><strong>Responder C1 antes que esta.</strong></p>
+          </div>
+        </article>
+      </section>
+
+      <section class="close">
+        <h2>Cómo usar este documento</h2>
+        <ol>
+          <li>Responder un bloque entero de una vez: las preguntas dentro de un bloque se condicionan entre sí.</li>
+          <li>Escribir la respuesta bajo la pregunta, con fecha, igual que las decisiones <code>D-x.y</code> del estado actual.</li>
+          <li>Abrir o cerrar las tareas que la respuesta desbloquee, y anotarlo en <code>ESTADO-ACTUAL.md</code>.</li>
+        </ol>
+        <p class="src">Fuente en el repositorio: <code>docs/plan-trabajo/12-preguntas-de-orientacion.md</code> · plan 0.12.0 · el banco verifica 32 comprobaciones sin fallos con las arquitecturas A y B desplegadas.</p>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  var enlaces = Array.prototype.slice.call(document.querySelectorAll('.rail a'));
+  var bloques = enlaces.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  if (!('IntersectionObserver' in window)) return;
+  var visibles = new Set();
+  var obs = new IntersectionObserver(function(entradas){
+    entradas.forEach(function(e){ e.isIntersecting ? visibles.add(e.target) : visibles.delete(e.target); });
+    var primero = bloques.find(function(b){ return b && visibles.has(b); });
+    enlaces.forEach(function(a, i){ a.classList.toggle('on', bloques[i] === primero); });
+  }, { rootMargin: '-10% 0px -70% 0px' });
+  bloques.forEach(function(b){ if (b) obs.observe(b); });
+})();
+</script>

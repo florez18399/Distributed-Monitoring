@@ -1,0 +1,567 @@
+<title>Banco v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<style>
+:root{
+  --ground:#F5F7F9; --surface:#FFFFFF; --surface-2:#EDF1F5;
+  --ink:#151A21; --muted:#5A6675; --line:#D5DCE4; --line-soft:#E4E9EF;
+  --accent:#0E7A88; --accent-soft:#DCEEF0;
+  --zona:#5B54A8; --zona-soft:#E5E3F4;
+  --retirado:#8E3F4B; --retirado-soft:#F3E3E5;
+  --sans:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#0F1318; --surface:#161B22; --surface-2:#1D242D;
+    --ink:#E2E7ED; --muted:#93A0AE; --line:#28303A; --line-soft:#212932;
+    --accent:#3EB4C2; --accent-soft:#122E33;
+    --zona:#9691E0; --zona-soft:#1D1B33;
+    --retirado:#C98A94; --retirado-soft:#2B1B1E;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0F1318; --surface:#161B22; --surface-2:#1D242D;
+  --ink:#E2E7ED; --muted:#93A0AE; --line:#28303A; --line-soft:#212932;
+  --accent:#3EB4C2; --accent-soft:#122E33;
+  --zona:#9691E0; --zona-soft:#1D1B33;
+  --retirado:#C98A94; --retirado-soft:#2B1B1E;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:var(--sans); font-size:16px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+.envoltura{max-width:1080px; margin:0 auto; padding:0 24px 96px}
+.medida{max-width:68ch}
+
+/* ---------- cabecera ---------- */
+header.principal{padding:72px 0 40px; border-bottom:1px solid var(--line)}
+.eyebrow{
+  font-family:var(--cond); font-weight:600; font-size:12.5px;
+  letter-spacing:.14em; text-transform:uppercase; color:var(--muted);
+  margin:0 0 14px;
+}
+h1{
+  font-family:var(--cond); font-weight:700; font-size:clamp(38px,6.2vw,62px);
+  line-height:1.02; letter-spacing:-.012em; margin:0 0 18px; text-wrap:balance;
+}
+.entradilla{font-size:19px; line-height:1.55; color:var(--muted); margin:0; max-width:60ch}
+.entradilla strong{color:var(--ink); font-weight:500}
+
+.cifras{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:1px; background:var(--line); border:1px solid var(--line);
+  margin:44px 0 0;
+}
+.cifra{background:var(--surface); padding:18px 20px}
+.cifra dt{
+  font-family:var(--cond); font-size:11.5px; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--muted); margin:0 0 8px; font-weight:600;
+}
+.cifra dd{
+  margin:0; font-family:var(--cond); font-weight:700; font-size:27px;
+  line-height:1.1; font-variant-numeric:tabular-nums; letter-spacing:-.01em;
+}
+.cifra dd .de{color:var(--muted); font-weight:600; font-size:19px}
+.cifra dd .flecha{color:var(--muted); font-weight:400; font-size:16px; padding:0 3px}
+.cifra .nota{
+  display:block; margin-top:6px; font-family:var(--sans); font-size:12.5px;
+  font-weight:400; color:var(--muted); line-height:1.35; letter-spacing:0;
+}
+
+/* ---------- secciones ---------- */
+section{padding-top:64px}
+h2{
+  font-family:var(--cond); font-weight:700; font-size:clamp(25px,3.4vw,33px);
+  line-height:1.14; letter-spacing:-.008em; margin:0 0 6px; text-wrap:balance;
+}
+h2 .ref{
+  display:block; font-size:12.5px; letter-spacing:.13em; text-transform:uppercase;
+  color:var(--accent); font-weight:600; margin-bottom:10px;
+}
+h3{
+  font-family:var(--cond); font-weight:600; font-size:20px; letter-spacing:-.004em;
+  margin:38px 0 8px; text-wrap:balance;
+}
+p{margin:0 0 16px}
+p.intro{font-size:17.5px; color:var(--muted); margin-bottom:26px}
+strong{font-weight:600}
+code{
+  font-family:var(--mono); font-size:.875em; background:var(--surface-2);
+  padding:.12em .38em; border-radius:2px;
+}
+
+/* ---------- figuras ---------- */
+figure{margin:34px 0 0; padding:0}
+.lienzo{
+  background:var(--surface); border:1px solid var(--line);
+  padding:22px; overflow-x:auto;
+}
+.lienzo svg{display:block; width:100%; min-width:640px; height:auto}
+figcaption{
+  margin-top:12px; font-size:14px; line-height:1.5; color:var(--muted);
+  max-width:72ch;
+}
+figcaption b{color:var(--ink); font-weight:600}
+
+/* clases svg */
+.caja{fill:var(--surface); stroke:var(--line); stroke-width:1.2}
+.caja-2{fill:var(--surface-2); stroke:var(--line); stroke-width:1.2}
+.lane{fill:none; stroke:var(--line); stroke-width:1.2; stroke-dasharray:5 4}
+.lane-zona{fill:none; stroke:var(--zona); stroke-width:1.4; stroke-dasharray:5 4}
+.caja-acento{fill:var(--accent-soft); stroke:var(--accent); stroke-width:1.4}
+.caja-zona{fill:var(--zona-soft); stroke:var(--zona); stroke-width:1.3}
+.caja-retirada{fill:var(--retirado-soft); stroke:var(--retirado); stroke-width:1.2; stroke-dasharray:4 3}
+.arista{fill:none; stroke:var(--muted); stroke-width:1.4}
+.arista-acento{fill:none; stroke:var(--accent); stroke-width:1.8}
+.arista-punteada{fill:none; stroke:var(--muted); stroke-width:1.2; stroke-dasharray:4 3}
+.t{font-family:var(--sans); font-size:12.5px; fill:var(--ink)}
+.t-b{font-family:var(--cond); font-size:13.5px; font-weight:600; fill:var(--ink)}
+.t-m{font-family:var(--mono); font-size:11.5px; fill:var(--ink)}
+.t-mu{font-family:var(--sans); font-size:11.5px; fill:var(--muted)}
+.t-mu-m{font-family:var(--mono); font-size:11px; fill:var(--muted)}
+.t-lane{font-family:var(--cond); font-size:12px; font-weight:600; letter-spacing:.1em; fill:var(--muted)}
+.t-zona{font-family:var(--cond); font-size:12px; font-weight:600; letter-spacing:.1em; fill:var(--zona)}
+.t-acento{font-family:var(--cond); font-size:12px; font-weight:600; fill:var(--accent)}
+.t-num{font-family:var(--cond); font-size:22px; font-weight:700; fill:var(--zona)}
+.t-ret{font-family:var(--sans); font-size:11.5px; fill:var(--retirado)}
+
+/* ---------- tablas ---------- */
+.tabla-env{overflow-x:auto; margin:26px 0 0; border:1px solid var(--line)}
+table{border-collapse:collapse; width:100%; background:var(--surface); font-size:14.5px}
+th,td{padding:11px 16px; text-align:left; border-bottom:1px solid var(--line-soft); vertical-align:top}
+thead th{
+  font-family:var(--cond); font-weight:600; font-size:11.5px; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--muted); background:var(--surface-2);
+  border-bottom:1px solid var(--line);
+}
+tbody tr:last-child td{border-bottom:none}
+td.num,th.num{text-align:right; font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:13.5px}
+td.plano{font-family:var(--cond); font-weight:700; color:var(--zona); font-size:16px; width:34px}
+.si{color:var(--zona); font-weight:600}
+.no{color:var(--muted)}
+
+/* ---------- bloques ---------- */
+.sql{
+  font-family:var(--mono); font-size:13.5px; line-height:1.6;
+  background:var(--surface); border:1px solid var(--line);
+  border-left:3px solid var(--accent);
+  padding:16px 18px; overflow-x:auto; margin:22px 0 0; white-space:pre;
+}
+.sql .c{color:var(--muted)}
+.nota-lateral{
+  border-left:3px solid var(--zona); background:var(--surface);
+  padding:16px 20px; margin:26px 0 0; font-size:15px;
+}
+.nota-lateral p:last-child{margin-bottom:0}
+.nota-lateral .titulo{
+  font-family:var(--cond); font-weight:600; font-size:12px; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--zona); margin:0 0 8px;
+}
+
+ul.limpia{margin:16px 0 0; padding-left:20px}
+ul.limpia li{margin-bottom:9px}
+
+footer{
+  margin-top:80px; padding-top:26px; border-top:1px solid var(--line);
+  font-size:13.5px; color:var(--muted);
+}
+footer p{margin:0 0 6px}
+</style>
+
+<div class="envoltura">
+
+<header class="principal">
+  <p class="eyebrow">Banco experimental · plan v0.11.0 · 27 ago 2026</p>
+  <h1>Banco&nbsp;v3</h1>
+  <p class="entradilla">La capa de datos pasó de <strong>nueve componentes a uno</strong>. Este es el diagrama de la cadena desplegada y de los cuatro planos que mantienen aisladas las arquitecturas simuladas.</p>
+
+  <dl class="cifras">
+    <div class="cifra">
+      <dt>Componentes de datos</dt>
+      <dd><span class="de">9</span><span class="flecha">→</span>1</dd>
+      <span class="nota">Trino, HDFS, Hive, Spark y compañía, sustituidos por ClickHouse</span>
+    </div>
+    <div class="cifra">
+      <dt>Piso global medido</dt>
+      <dd><span class="de">4 272</span><span class="flecha">→</span>1 015<span class="de"> Mi</span></dd>
+      <span class="nota">Lo que cuesta el banco antes de desplegar ninguna arquitectura</span>
+    </div>
+    <div class="cifra">
+      <dt>Arquitecturas que caben</dt>
+      <dd><span class="de">2</span><span class="flecha">→</span>8</dd>
+      <span class="nota">H6 pide tres pilotos simultáneas: pasa de inalcanzable a holgado</span>
+    </div>
+    <div class="cifra">
+      <dt>Verificación extremo a extremo</dt>
+      <dd>22<span class="de">/22</span></dd>
+      <span class="nota">HTTP → Envoy → Kafka → ClickHouse → Grafana, reejecutable</span>
+    </div>
+  </dl>
+</header>
+
+<section>
+  <h2><span class="ref">§1 · la cadena</span>De una línea de log a una fila consultable</h2>
+  <div class="medida">
+    <p class="intro">Cada petición atraviesa cinco saltos antes de ser consultable. El único que cruza la frontera entre una arquitectura y el piso global es el de Kafka a ClickHouse — y es exactamente donde estuvo el defecto que costó media migración.</p>
+  </div>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 820 668" role="img" aria-label="La cadena de ingesta: el namespace arq-a contiene el gateway, el pod de servicio con sus sidecars Envoy y Fluent Bit, y su propio broker de Kafka; el mensaje cruza al namespace banco-base, donde ClickHouse lo consume con una tabla Kafka, lo transforma con una vista materializada, lo deposita en la capa A y lo agrega en la capa B, que alimentan a Grafana y a la Fase 7.">
+        <defs>
+          <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+          <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+          </marker>
+        </defs>
+
+        <!-- lane arq-a -->
+        <rect class="lane-zona" x="20" y="46" width="780" height="300" rx="3"/>
+        <text class="t-zona" x="36" y="70">NAMESPACE ARQ-A</text>
+        <text class="t-mu" x="36" y="88">se replica entera por cada arquitectura simulada</text>
+
+        <!-- entrada -->
+        <line class="arista" x1="20" y1="150" x2="58" y2="150" marker-end="url(#f)"/>
+        <text class="t-mu" x="24" y="140">HTTP</text>
+
+        <rect class="caja" x="60" y="126" width="140" height="48" rx="2"/>
+        <text class="t-b" x="130" y="147" text-anchor="middle">api-gateway</text>
+        <text class="t-mu" x="130" y="163" text-anchor="middle">nginx 1.31.4</text>
+
+        <line class="arista" x1="200" y1="150" x2="266" y2="150" marker-end="url(#f)"/>
+
+        <!-- pod de servicio -->
+        <rect class="caja-2" x="268" y="106" width="236" height="130" rx="2"/>
+        <text class="t-lane" x="286" y="126">POD DE SERVICIO</text>
+        <rect class="caja" x="284" y="136" width="204" height="28" rx="2"/>
+        <text class="t-m" x="296" y="154">core · generic-app</text>
+        <rect class="caja" x="284" y="168" width="204" height="28" rx="2"/>
+        <text class="t-m" x="296" y="186">envoy · sidecar</text>
+        <rect class="caja" x="284" y="200" width="204" height="28" rx="2"/>
+        <text class="t-m" x="296" y="218">fluent-bit</text>
+        <text class="t-mu" x="386" y="252" text-anchor="middle">access.log · 12 campos</text>
+
+        <line class="arista" x1="504" y1="150" x2="566" y2="150" marker-end="url(#f)"/>
+
+        <!-- broker -->
+        <rect class="caja" x="568" y="126" width="180" height="48" rx="2"/>
+        <text class="t-b" x="658" y="147" text-anchor="middle">broker-0</text>
+        <text class="t-mu" x="658" y="163" text-anchor="middle">Kafka 4.3.1 · PVC 10 Gi</text>
+
+        <!-- consumer-test -->
+        <line class="arista-punteada" x1="658" y1="174" x2="658" y2="284" marker-end="url(#f)"/>
+        <rect class="caja" x="568" y="286" width="180" height="42" rx="2"/>
+        <text class="t" x="658" y="304" text-anchor="middle">consumer-test</text>
+        <text class="t-mu" x="658" y="319" text-anchor="middle">verificación independiente</text>
+
+        <!-- cruce de frontera -->
+        <path class="arista-acento" d="M598 174 L598 262 Q598 272 588 272 L450 272 Q440 272 440 282 L440 418" marker-end="url(#fa)"/>
+        <text class="t-acento" x="452" y="368">topic envoy-logs</text>
+        <text class="t-mu-m" x="452" y="384">broker.arq-a.svc.cluster.local:29092</text>
+        <text class="t-mu" x="452" y="402">FQDN, no nombre corto — es lo que arregló «Can't get assignment»</text>
+
+        <!-- lane banco-base -->
+        <rect class="lane" x="20" y="420" width="780" height="228" rx="3"/>
+        <text class="t-lane" x="36" y="444">NAMESPACE BANCO-BASE</text>
+        <text class="t-mu" x="36" y="462">piso global · uno solo para todo el banco, no se replica</text>
+
+        <!-- clickhouse -->
+        <rect class="caja-acento" x="36" y="474" width="748" height="86" rx="2"/>
+        <text class="t-acento" x="52" y="493">CLICKHOUSE 25.8</text>
+
+        <rect class="caja" x="52" y="502" width="146" height="42" rx="2"/>
+        <text class="t-m" x="125" y="519" text-anchor="middle">banco.kafka_a</text>
+        <text class="t-mu" x="125" y="534" text-anchor="middle">ENGINE = Kafka</text>
+
+        <line class="arista" x1="198" y1="523" x2="224" y2="523" marker-end="url(#f)"/>
+
+        <rect class="caja" x="226" y="502" width="166" height="42" rx="2"/>
+        <text class="t-m" x="309" y="519" text-anchor="middle">banco.mv_a</text>
+        <text class="t-mu" x="309" y="534" text-anchor="middle">vista materializada</text>
+
+        <line class="arista" x1="392" y1="523" x2="418" y2="523" marker-end="url(#f)"/>
+
+        <rect class="caja" x="420" y="502" width="176" height="42" rx="2"/>
+        <text class="t-m" x="508" y="519" text-anchor="middle">banco.trazas</text>
+        <text class="t-mu" x="508" y="534" text-anchor="middle">capa A · 18 columnas</text>
+
+        <line class="arista" x1="596" y1="523" x2="622" y2="523" marker-end="url(#f)"/>
+
+        <rect class="caja" x="624" y="502" width="146" height="42" rx="2"/>
+        <text class="t-m" x="697" y="519" text-anchor="middle">banco.series</text>
+        <text class="t-mu" x="697" y="534" text-anchor="middle">capa B · Fase 5</text>
+
+        <!-- consumidores -->
+        <line class="arista" x1="508" y1="560" x2="508" y2="592" marker-end="url(#f)"/>
+        <line class="arista" x1="697" y1="560" x2="697" y2="592" marker-end="url(#f)"/>
+        <rect class="caja" x="418" y="594" width="180" height="40" rx="2"/>
+        <text class="t" x="508" y="619" text-anchor="middle">Grafana · 4 dashboards</text>
+        <rect class="caja" x="612" y="594" width="172" height="40" rx="2"/>
+        <text class="t" x="698" y="613" text-anchor="middle">Fase 7 · 4 modelos</text>
+        <text class="t-mu" x="698" y="627" text-anchor="middle">exporta .npy / Parquet</text>
+
+        <!-- retirados -->
+        <rect class="caja-retirada" x="36" y="580" width="358" height="54" rx="2"/>
+        <text class="t-ret" x="52" y="600">Aquí vivían: trino · trino-worker-0 · trino-worker-1 · namenode</text>
+        <text class="t-ret" x="52" y="616">datanode · hive-metastore · metastore-db · hive-sync-service</text>
+        <text class="t-ret" x="52" y="629">spark-processor  —  3 910 Mi, nueve procesos</text>
+      </svg>
+    </div>
+    <figcaption><b>Figura 1.</b> La cadena desplegada. El recuadro discontinuo de abajo a la izquierda ocupa el lugar exacto de lo que se retiró: nueve procesos y 3 910 Mi hacían el trabajo que ahora hacen una tabla <code>Kafka</code> y una vista materializada dentro de un solo servidor. <code>spark-processor</code> costaba 975 Mi <em>por arquitectura</em>; su sustituto cuesta cero, porque vive en el piso global.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="ref">§2 · aislamiento</span>Cuatro planos, no uno</h2>
+  <div class="medida">
+    <p class="intro">Una arquitectura simulada está aislada en cuatro planos independientes. Tres ya lo estaban antes de la migración. El cuarto —el almacenamiento— era un hueco, y se cerró el 27 de agosto.</p>
+  </div>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 820 540" role="img" aria-label="Los cuatro planos de aislamiento entre dos arquitecturas: cómputo y red separados por namespace, transporte separado por un broker Kafka propio, escritura separada por una tabla Kafka y vista materializada propias con su grupo de consumo, y almacenamiento separado por la clave de partición dentro de una única tabla compartida.">
+        <defs>
+          <marker id="f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/>
+          </marker>
+        </defs>
+
+        <text class="t-lane" x="20" y="26">PLANO</text>
+        <text class="t-zona" x="266" y="26">ARQUITECTURA A</text>
+        <text class="t-zona" x="546" y="26">ARQUITECTURA B</text>
+
+        <!-- plano 1 -->
+        <text class="t-num" x="20" y="70">1</text>
+        <text class="t-b" x="46" y="60">Cómputo y red</text>
+        <text class="t-mu" x="46" y="77">namespace propio</text>
+        <text class="t-mu" x="46" y="92">DNS, cuotas, malla</text>
+        <rect class="caja-zona" x="256" y="40" width="264" height="64" rx="2"/>
+        <text class="t-m" x="388" y="66" text-anchor="middle">namespace arq-a</text>
+        <text class="t-mu" x="388" y="84" text-anchor="middle">gateway + 4 servicios + sidecars</text>
+        <rect class="caja-zona" x="536" y="40" width="264" height="64" rx="2"/>
+        <text class="t-m" x="668" y="66" text-anchor="middle">namespace arq-b</text>
+        <text class="t-mu" x="668" y="84" text-anchor="middle">gateway + n servicios + sidecars</text>
+
+        <!-- plano 2 -->
+        <text class="t-num" x="20" y="162">2</text>
+        <text class="t-b" x="46" y="152">Transporte</text>
+        <text class="t-mu" x="46" y="169">un broker propio</text>
+        <text class="t-mu" x="46" y="184">y su propio PVC</text>
+        <rect class="caja-zona" x="256" y="132" width="264" height="58" rx="2"/>
+        <text class="t-m" x="388" y="156" text-anchor="middle">broker-0 · Kafka 4.3.1</text>
+        <text class="t-mu" x="388" y="174" text-anchor="middle">saturarlo no toca a la otra zona</text>
+        <rect class="caja-zona" x="536" y="132" width="264" height="58" rx="2"/>
+        <text class="t-m" x="668" y="156" text-anchor="middle">broker-0 · Kafka 4.3.1</text>
+        <text class="t-mu" x="668" y="174" text-anchor="middle">saturarlo no toca a la otra zona</text>
+
+        <!-- plano 3 -->
+        <text class="t-num" x="20" y="248">3</text>
+        <text class="t-b" x="46" y="238">Escritura</text>
+        <text class="t-mu" x="46" y="255">tabla Kafka y vista</text>
+        <text class="t-mu" x="46" y="270">materializada propias</text>
+        <rect class="caja-zona" x="256" y="218" width="264" height="58" rx="2"/>
+        <text class="t-m" x="388" y="242" text-anchor="middle">kafka_a → mv_a</text>
+        <text class="t-mu" x="388" y="260" text-anchor="middle">group clickhouse-a · offsets propios</text>
+        <rect class="caja-zona" x="536" y="218" width="264" height="58" rx="2"/>
+        <text class="t-m" x="668" y="242" text-anchor="middle">kafka_b → mv_b</text>
+        <text class="t-mu" x="668" y="260" text-anchor="middle">group clickhouse-b · offsets propios</text>
+
+        <line class="arista" x1="388" y1="276" x2="388" y2="316" marker-end="url(#f2)"/>
+        <line class="arista" x1="668" y1="276" x2="668" y2="316" marker-end="url(#f2)"/>
+
+        <!-- plano 4 -->
+        <text class="t-num" x="20" y="360">4</text>
+        <text class="t-b" x="46" y="350">Almacenamiento</text>
+        <text class="t-mu" x="46" y="367">una sola tabla,</text>
+        <text class="t-mu" x="46" y="382">partes separadas</text>
+
+        <rect class="caja-acento" x="256" y="318" width="544" height="176" rx="2"/>
+        <text class="t-acento" x="272" y="338">BANCO.TRAZAS — UNA TABLA COMPARTIDA</text>
+        <text class="t-mu-m" x="272" y="356">PARTITION BY (zona, toYYYYMMDD(event_timestamp))</text>
+
+        <line class="lane-zona" x1="528" y1="366" x2="528" y2="482"/>
+
+        <rect class="caja" x="272" y="374" width="238" height="34" rx="2"/>
+        <text class="t-m" x="284" y="396">('a', 20260825)</text>
+        <rect class="caja" x="272" y="414" width="238" height="34" rx="2"/>
+        <text class="t-m" x="284" y="436">('a', 20260826)</text>
+        <text class="t-mu" x="284" y="470">partes físicas de la zona a</text>
+
+        <rect class="caja" x="546" y="374" width="238" height="34" rx="2"/>
+        <text class="t-m" x="558" y="396">('b', 20260825)</text>
+        <rect class="caja" x="546" y="414" width="238" height="34" rx="2"/>
+        <text class="t-m" x="558" y="436">('b', 20260826)</text>
+        <text class="t-mu" x="558" y="470">partes físicas de la zona b</text>
+      </svg>
+    </div>
+    <figcaption><b>Figura 2.</b> Los planos 1 a 3 separan <em>procesos</em>: cada arquitectura tiene su namespace, su broker y su propio par tabla-Kafka/vista. El plano 4 separa <em>ficheros dentro de una tabla compartida</em> — la línea discontinua no es una segunda tabla, es la frontera que dibuja la clave de partición. Compartir la tabla no rompe el aislamiento; compartir el <em>broker</em> sí lo rompería, y Kafka es un objetivo de fallo de la Fase 4.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="ref">§3 · el hueco</span>Cuando una zona era solo un valor de columna</h2>
+  <div class="medida">
+    <p class="intro">Hasta el 27 de agosto la clave de partición era únicamente la fecha. Las filas de <code>a</code> y las de <code>b</code> acababan en la misma parte física. La consecuencia no era de rendimiento, sino de método: <strong>repetir una campaña de fallos sobre una sola arquitectura obligaba a tocar los datos de todas</strong>.</p>
+  </div>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 820 296" role="img" aria-label="Comparación entre la clave de partición anterior y la actual: antes, una sola parte física por día mezclaba filas de ambas zonas y borrar una zona requería una mutación asíncrona; ahora, cada zona tiene sus propias partes y borrar una es un DROP PARTITION instantáneo.">
+        <text class="t-lane" x="20" y="24">ANTES</text>
+        <text class="t-mu-m" x="82" y="24">PARTITION BY toYYYYMMDD(event_timestamp)</text>
+
+        <rect class="caja-retirada" x="20" y="40" width="374" height="86" rx="2"/>
+        <text class="t-mu" x="36" y="60">una parte física por día</text>
+        <rect class="caja" x="36" y="70" width="52" height="30" rx="2"/>
+        <text class="t-m" x="62" y="90" text-anchor="middle">a</text>
+        <rect class="caja" x="94" y="70" width="52" height="30" rx="2"/>
+        <text class="t-m" x="120" y="90" text-anchor="middle">b</text>
+        <rect class="caja" x="152" y="70" width="52" height="30" rx="2"/>
+        <text class="t-m" x="178" y="90" text-anchor="middle">a</text>
+        <rect class="caja" x="210" y="70" width="52" height="30" rx="2"/>
+        <text class="t-m" x="236" y="90" text-anchor="middle">b</text>
+        <rect class="caja" x="268" y="70" width="52" height="30" rx="2"/>
+        <text class="t-m" x="294" y="90" text-anchor="middle">a</text>
+        <rect class="caja" x="326" y="70" width="52" height="30" rx="2"/>
+        <text class="t-m" x="352" y="90" text-anchor="middle">b</text>
+        <text class="t-mu" x="36" y="118">las dos zonas mezcladas en el mismo fichero</text>
+
+        <text class="t-mu-m" x="20" y="160">DELETE WHERE zona = 'b'</text>
+        <text class="t-ret" x="20" y="180">mutación asíncrona: reescribe la parte entera,</text>
+        <text class="t-ret" x="20" y="196">incluidas las filas de la zona que no querías tocar</text>
+
+        <line class="lane" x1="410" y1="16" x2="410" y2="280"/>
+
+        <text class="t-acento" x="430" y="24">AHORA</text>
+        <text class="t-mu-m" x="492" y="24">PARTITION BY (zona, toYYYYMMDD(...))</text>
+
+        <rect class="caja-acento" x="430" y="40" width="180" height="86" rx="2"/>
+        <text class="t-mu" x="446" y="60">('a', 20260826)</text>
+        <rect class="caja" x="446" y="70" width="44" height="30" rx="2"/>
+        <text class="t-m" x="468" y="90" text-anchor="middle">a</text>
+        <rect class="caja" x="496" y="70" width="44" height="30" rx="2"/>
+        <text class="t-m" x="518" y="90" text-anchor="middle">a</text>
+        <rect class="caja" x="546" y="70" width="44" height="30" rx="2"/>
+        <text class="t-m" x="568" y="90" text-anchor="middle">a</text>
+        <text class="t-mu" x="446" y="118">intacta</text>
+
+        <rect class="caja-acento" x="620" y="40" width="180" height="86" rx="2"/>
+        <text class="t-mu" x="636" y="60">('b', 20260826)</text>
+        <rect class="caja" x="636" y="70" width="44" height="30" rx="2"/>
+        <text class="t-m" x="658" y="90" text-anchor="middle">b</text>
+        <rect class="caja" x="686" y="70" width="44" height="30" rx="2"/>
+        <text class="t-m" x="708" y="90" text-anchor="middle">b</text>
+        <rect class="caja" x="736" y="70" width="44" height="30" rx="2"/>
+        <text class="t-m" x="758" y="90" text-anchor="middle">b</text>
+        <text class="t-mu" x="636" y="118">se tira entera</text>
+
+        <text class="t-mu-m" x="430" y="160">ALTER TABLE banco.trazas DROP PARTITION ('b', 20260826)</text>
+        <text class="t-acento" x="430" y="180">instantáneo: se borra un directorio</text>
+        <text class="t-mu" x="430" y="196">la zona a no se entera</text>
+
+        <line class="lane" x1="20" y1="224" x2="800" y2="224"/>
+        <text class="t-mu" x="20" y="250">Coste del cambio: las partes pasan de «días» a «zonas × días» — con 8 arquitecturas y 30 días son 240,</text>
+        <text class="t-mu" x="20" y="268">muy por debajo del millar que ClickHouse recomienda como techo. La migración movió 530 935 filas con</text>
+        <text class="t-mu" x="20" y="286">cero discrepancias y sin perder el histórico: Kafka retiene 2 h y el grupo reanudó desde su offset.</text>
+      </svg>
+    </div>
+    <figcaption><b>Figura 3.</b> La diferencia que introduce poner la zona al frente de la clave de partición. La comprobación que importa no es que la clave contenga <code>zona</code>, sino que <b>ninguna parte mezcle zonas</b>: si una sola lo hiciera, <code>DROP PARTITION</code> por arquitectura dejaría de ser seguro y el aislamiento sería ficticio. Está en <code>verificar-e2e.sh §9</code>.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="ref">§4 · capacidad</span>Qué se replica y qué se comparte</h2>
+  <div class="medida">
+    <p class="intro">El modelo de capacidad tiene tres términos. Solo dos se multiplican por el número de arquitecturas — que es justamente el eje que la tesis varía.</p>
+  </div>
+
+  <div class="sql">COSTO = PISO_GLOBAL + Σᵢ ( INFRA_POR_ZONA + COSTO_ARQUITECTURA(i) )
+<span class="c">           896 Mi           784 Mi              544 Mi   (malla de 4 nodos)</span></div>
+
+  <div class="tabla-env">
+    <table>
+      <thead>
+        <tr><th>Término</th><th class="num">Medido</th><th>¿Se replica por zona?</th><th>Qué contiene</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Piso global</td><td class="num">896 Mi</td><td class="no">no</td><td>ClickHouse, Grafana, Redis, gateway principal, generador de tráfico</td></tr>
+        <tr><td>Infra de ingesta</td><td class="num">784 Mi</td><td class="si">sí</td><td>broker Kafka + consumer-test</td></tr>
+        <tr><td>Malla de aplicaciones</td><td class="num">544 Mi</td><td class="si">sí</td><td>gateway de zona + 4 servicios con sus sidecars</td></tr>
+        <tr><td><strong>Margen con una arquitectura desplegada</strong></td><td class="num"><strong>9 360 Mi</strong></td><td class="no">—</td><td>tras descontar k3s y la reserva para Chaos Mesh</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="nota-lateral">
+    <p class="titulo">Por qué no se comparte el broker</p>
+    <p>Compartir la infraestructura de ingesta entre arquitecturas haría caber <strong>17 en vez de 8</strong>. No se hace: un fallo de Kafka inyectado en una zona alcanzaría a todas, y <strong>Kafka es un objetivo de fallo de la Fase 4</strong>. Con ocho arquitecturas cabiendo, el atajo ya no hace falta — H6 pide tres pilotos simultáneas.</p>
+  </div>
+</section>
+
+<section>
+  <h2><span class="ref">§5 · capa B</span>Las series también viven en la base de datos</h2>
+  <div class="medida">
+    <p class="intro">La salida de la Fase 5 se guarda en dos tablas más del mismo ClickHouse. Componentes nuevos: cero; el coste por arquitectura no se mueve.</p>
+  </div>
+
+  <div class="tabla-env">
+    <table>
+      <thead><tr><th>Tabla</th><th>Contenido</th><th>Motor</th></tr></thead>
+      <tbody>
+        <tr><td><code>banco.series</code></td><td>una fila por <code>(dataset_id, zona, granularidad, entidad, ventana_ini, estadistico, valor)</code></td><td><code>ReplacingMergeTree</code></td></tr>
+        <tr><td><code>banco.datasets</code></td><td>catálogo: ventana, stride, granularidad, estructura, estadísticos, rango, campaña, partición train/test</td><td><code>ReplacingMergeTree(creado)</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Formato largo, no ancho</h3>
+  <div class="medida">
+    <p>Es la decisión de diseño que importa, y sale del método experimental antes que de la ingeniería. El catálogo de estadísticos y la granularidad —por servicio, por endpoint, por arista— <strong>son variables que la tesis manipula</strong>, no constantes. Una tabla ancha, con una columna por <code>servicio×estadístico</code>, obligaría a un <code>ALTER TABLE</code> cada vez que se añade un estadístico y a una tabla distinta por granularidad. En formato largo, ampliar el catálogo no toca el esquema.</p>
+    <p>La matriz plana se reconstruye con un pivote en la consulta; el tensor 3D se exporta desde ahí. Y <code>ReplacingMergeTree</code> hace que <strong>reejecutar la ETL sobre un <code>dataset_id</code> existente sea idempotente</strong> en vez de duplicar — este banco ya perdió tiempo una vez persiguiendo duplicados que no existían.</p>
+    <p><strong>Lo que no cambia:</strong> la Fase 7 sigue leyendo tensores desde ficheros. La base de datos es el registro canónico y la fuente del panel de <em>features</em>; el fichero es una exportación desde ella. Son las dos cosas, no una en lugar de la otra.</p>
+  </div>
+</section>
+
+<section>
+  <h2><span class="ref">§6 · reproducibilidad</span>Ninguna etiqueta flotante</h2>
+  <div class="medida">
+    <p class="intro">Un <code>:latest</code> convierte un experimento en algo irrepetible sin avisar. Ya costó un fallo: el broker resolvía a Kafka 4.3.1 y la librería de ClickHouse 24.8 no hablaba ese protocolo.</p>
+  </div>
+
+  <div class="tabla-env">
+    <table>
+      <thead><tr><th>Componente</th><th>Imagen fijada</th></tr></thead>
+      <tbody>
+        <tr><td>Motor de datos</td><td><code>clickhouse/clickhouse-server:25.8</code></td></tr>
+        <tr><td>Cola</td><td><code>apache/kafka:4.3.1</code></td></tr>
+        <tr><td>Proxy de servicio</td><td><code>envoyproxy/envoy:v1.35.3</code></td></tr>
+        <tr><td>Recolector de logs</td><td><code>fluent/fluent-bit:2.2</code></td></tr>
+        <tr><td>Dashboards</td><td><code>grafana/grafana-oss:13.0.2</code></td></tr>
+        <tr><td>Caché</td><td><code>redis:7.4.11-alpine</code></td></tr>
+        <tr><td>Gateway principal</td><td><code>nginx:1.31.4-alpine</code></td></tr>
+        <tr><td>Aplicación</td><td><code>generic-app:2.0</code></td></tr>
+        <tr><td>Generador de tráfico</td><td><code>mock-traffic-generator:2.0</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="medida">
+    <p style="margin-top:22px"><code>verificar-e2e.sh §9</code> falla si alguna vuelve a <code>:latest</code>, <code>:alpine</code> o <code>:stable</code>. La regla se vigila sola, que es la única forma de que una regla así sobreviva.</p>
+  </div>
+</section>
+
+<footer>
+  <p>Fuentes en el repositorio: <code>docs/plan-trabajo/ESTADO-ACTUAL.md §14</code> (la migración) y <code>§15</code> (aislamiento, capa B y reproducibilidad) · <code>artefactos-capa-datos/comparativa-motores.md</code> (por qué ClickHouse) · <code>k8s/scripts/verificar-e2e.sh</code> (las 22 comprobaciones).</p>
+  <p>Todas las cifras están medidas sobre el banco desplegado, no estimadas.</p>
+</footer>
+
+</div>

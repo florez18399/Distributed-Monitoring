@@ -1,0 +1,156 @@
+# Fase 4 — Complejización de Escenarios: Taxonomía de Fallos Parametrizable por Recurso
+
+**Versión del plan:** 0.14.0 · **Última edición:** 2026-08-21
+**Corresponde a:** `PlanTrabajo.txt` punto 4
+
+## 0. Nota de alcance y relación con Fase 2
+
+Esta fase y la Fase 2 (`03-fase2-integracion-comportamientos-dinamicos.md`) son dos vistas del mismo componente de ingeniería ("el motor de comportamiento de servicio"): Fase 2 resuelve la dinámica temporal/relacional (cuándo, con qué intensidad, con quién se propaga), Fase 4 resuelve **qué mecanismo físico produce el síntoma** (a qué nivel de CPU/memoria/I-O/red) para cada uno de los ~20 tipos de fallo listados en `PlanTrabajo.txt`. Se recomienda ejecutar ambas en paralelo con sincronización frecuente, no en secuencia estricta.
+
+**Requisito explícito del usuario, no negociable en el diseño:** *"las fallas no sean simuladas a nivel de un único componente, sino que se generen a partir de comportamientos parametrizables de CPU, memoria, I/O y red"*. Esto descarta como solución final el patrón actual (`setTimeout` + `Math.random()` dentro de `generic-app`) como mecanismo permanente — puede seguir existiendo como *fallback* barato para desarrollo, pero el mecanismo de referencia para generar ground truth debe tocar recursos reales.
+
+## Diagnóstico actual (confirmado en código)
+
+De `zona-deploy/server-mesh/apps/generic-app/index.js`:
+- Todo fallo hoy es **sintético a nivel de aplicación**: un `setTimeout` que retrasa la respuesta y un `Math.random()` que decide `res.status(500)`.
+- **No existe** apagado real de proceso (fail-stop), no respuesta (omission), corrupción de contenido con status 200 veraz (Byzantine), ni contención real de CPU/memoria/I-O/red.
+- Envoy (v1.35.3) corre como sidecar en cada pod pero **su filtro nativo `envoy.filters.http.fault` no está en uso** — es la pieza de infraestructura ya desplegada más cercana a un mecanismo de inyección de fallos a nivel de red/protocolo sin tocar el código de la app.
+- Los contenedores no tienen límites de `cpus`/`mem_limit` declarados en los `docker-compose.yml` revisados — no hay un mecanismo de cgroups explotado hoy para contención de recursos.
+
+## Marco conceptual aplicable
+
+Todas las claves de la sección A de `01-marco-conceptual-y-citas.md` (`Avizienis-2004`, `Cristian-1991`, `Lamport-1982`, `Gunawi-2018`, `Do-2013`, `Huang-2017`, `Lou-2020`, `Dean-Barroso-2013`, `Liu-2024-Erms`, `RDT-Intel`, `CausalNoisyNeighbor-2026`, `Azure-RetryStorm`, `AWS-Jitter`, `Aonnis-2026`, `Sigelman-2010-Dapper`, `Janssens-2026-TNSM`, `Liu-2021-ResourceContention`, `Chandola-2009`, `Blazquez-2021`, `Lu-2019-ConceptDrift`, `Aminikhanghahi-2017`, `Wang-2025-Shapelet`, `TSAD-Foundations-2025`, `ARMO-2026`) — cada una ya está atada a su tipo de fallo específico en la tabla §3.
+
+## 1. Arquitectura de mecanismos de inyección (capas)
+
+Se proponen tres capas de mecanismo, no mutuamente excluyentes — la tabla §3 asigna cada tipo de fallo a la capa más adecuada:
+
+| Capa | Dónde vive | Qué puede simular | Costo de implementación |
+|---|---|---|---|
+| **L1 — Red/protocolo (Envoy)** | Filtro `envoy.filters.http.fault` (delay, abort, rate-limit) en el sidecar ya desplegado; `tc/netem` a nivel de interfaz de red del contenedor para jitter/pérdida de paquetes/ancho de banda | Timing fault, omission (drop de conexión), heavy-tail (delay con distribución configurable), parte de partial failure por endpoint (Envoy enruta por `path`) | Bajo — reusa infraestructura existente, es configuración declarativa, no código nuevo de aplicación |
+| **L2 — Recurso del contenedor (cgroups/Linux)** | Límites y saturación real de `cpus`, `mem_limit`, `blkio` vía Docker/cgroups v2; procesos auxiliares tipo `stress-ng` lanzados condicionalmente dentro del contenedor de la app | Resource contention (knee curve), noisy neighbor, fail-slow gradual real (no simulado con `setTimeout`), CPU/memoria realmente saturados | Medio — requiere decidir si se introduce una herramienta de terceros (pregunta abierta #1 de `README.md`) |
+| **L3 — Estado de aplicación (`generic-app` o su sucesor)** | Lógica explícita en el código de la app: contenido de respuesta, códigos de estado, lectura de `X-CONSUMER-ID`/endpoint, colas internas, contadores | Byzantine/corrupción de contenido, gray failure (estado interno ≠ observable externo), configuration drift, contextual/concept drift/changepoint/shapelet (todos requieren lógica con memoria, no son inyectables solo a nivel de red o cgroups) | Medio-alto — es el único código propio que hay que mantener, pero es el que ya existe y se conoce |
+
+### D-4.1 — Herramienta de inyección para L1/L2
+- Fecha: 2026-08-21
+- Contexto: L1/L2 pueden implementarse con herramientas de terceros o con control propio (`docker update`/`stress-ng` invocado a mano); la respuesta a la pregunta abierta #1 (`README.md §6`) fue: *"El enfoque híbrido está bien"*.
+- Decisión: usar **Chaos Mesh** (`[Chaos-Mesh-CNCF]`) como mecanismo de terceros para L1 (`NetworkChaos`: delay/loss/partition/corrupt) y L2 (`StressChaos`: CPU/memoria, `IOChaos`: I-O), aprovechando que la Fase 3 ya migra el banco a Kubernetes (§3.0 de `04-fase3...`), donde Chaos Mesh es nativo (CRDs, sin privilegios manuales de contenedor). L3 se mantiene como código propio (no hay alternativa de terceros razonable para lógica de estado de aplicación).
+- Alternativas consideradas: (a) todo custom (`tc/netem`+`stress-ng` invocados manualmente) — descartada, requiere gestionar privilegios de contenedor (`NET_ADMIN`/`SYS_ADMIN`) a mano en cada nodo; (b) Pumba — descartada, no tiene integración nativa con Kubernetes ni CRDs declarativos, es un binario orientado a Docker standalone.
+- Consecuencias: el filtro nativo `envoy.filters.http.fault` pasa a ser complementario/opcional (Chaos Mesh cubre su función a nivel de red vía `NetworkChaos` con más control de distribución de delay); la dependencia de Fase 4 sobre Fase 3 §3.0 se vuelve más estricta (Chaos Mesh requiere el clúster Kubernetes operativo antes de poder implementar ningún fallo L1/L2).
+
+## 2. Matriz de priorización propuesta
+
+`PlanTrabajo.txt` explícitamente autoriza recortar la lista ("algunas pueden sobrar"). Se propone priorizar por **(a) qué tan fundamental es para diferenciar los 4 modelos objetivo** y **(b) qué tan barato es de implementar con la infraestructura ya desplegada (capa L1 > L2 > L3 en costo)**:
+
+- **Prioridad 1 (implementar primero, cubre los 4 modelos):** fail-slow gradual, fail-slow oscilante, heavy-tail, resource contention (knee curve), cascading propagation, timing fault. Justificación: son los que más directamente ponen a prueba las hipótesis de OmniAnomaly (memoria temporal) y GDN (propagación topológica) — ver Fase 7.
+- **Prioridad 2:** omission, Byzantine/corrupción, gray failure, partial failure por endpoint, noisy neighbor, retry storm.
+- **Prioridad 3 (mayor costo de ingeniería o menor diferenciación entre modelos, implementar si el tiempo alcanza):** limplock, post-recovery overload, anti-correlated contention, contextual anomaly, concept drift, changepoint, shapelet, frequency/phase shift, configuration drift, fail-stop.
+
+**Confirmado por el usuario 2026-08-21 (pregunta abierta #5):** se prioriza profundidad sobre amplitud, con una condición adicional explícita: *"eso debe discutirse y fundamentarse con el objetivo de tener un banco de experimentos que produzcan series temporales de sistemas distribuidos lo más cercano a la realidad."* Esto añade un criterio de selección que la matriz de arriba no tenía: no basta con priorizar por (a) valor diferenciador entre modelos y (b) costo de implementación — cada fallo de Prioridad 1 debe además justificarse con evidencia de que ocurre así en sistemas reales (no solo que es fácil de simular). En la práctica, esto refuerza por qué la Prioridad 1 ya se apoya en fuentes con casos empíricos concretos (`[Gunawi-2018]` con el caso de disco SATA, `[Dean-Barroso-2013]` con heavy-tail en servicios reales de Google) — el ejecutor debe mantener este criterio al ajustar la lista final, no solo al elegirla inicialmente.
+
+**Precisión de secuenciación (seguimiento 2026-08-21):** la prioridad de ejecución inmediata es lograr el banco experimental robusto y parametrizable (Fases 1-3, y las dinámicas de Fase 2) — esta matriz de §2 es un **punto de partida deliberadamente no cerrado**, no una lista final a implementar cuanto antes. El alcance definitivo de qué fallos de Prioridad 1 se implementan, y con qué profundidad, se ajusta experimentalmente una vez el banco (arquitecturas piloto + mecanismo de inyección) esté funcionando, no se fija por completo en esta etapa de planeación.
+
+## 3. Tabla de taxonomía completa: fallo → recurso → mecanismo propuesto
+
+| Fallo | Fuente | Capa | Recurso primario | Mecanismo propuesto |
+|---|---|---|---|---|
+| Fail-stop | `[Avizienis-2004]`, `[Cristian-1991]` | L2/L3 | Proceso | Terminar el proceso de la app (no solo el health check) por una ventana de tiempo declarada; el contenedor deja de aceptar conexiones (`SIGSTOP` del proceso Node o cierre del socket de escucha), a diferencia de hoy que siempre responde |
+| Omission fault | `[Avizienis-2004]` | L1 | Red | Filtro Envoy que hace *drop* silencioso de la conexión (sin `abort` HTTP, sin respuesta) para una fracción de requests — el cliente debe experimentar timeout, no un 500 explícito |
+| Timing fault | `[Avizienis-2004]` | L1 | Red/CPU | Delay de Envoy calibrado para exceder un SLA declarado (ej. p99 objetivo) mientras la respuesta sigue siendo correcta — separarlo explícitamente de `DEGRADED` genérico, con el SLA como parámetro de la campaña (Fase 2 §2.4) |
+| Byzantine-like / corrupción | `[Avizienis-2004]`, `[Lamport-1982]` | L3 | Aplicación | La app responde `200 OK` con `Content-Length` correcto pero payload con campo(s) alterados/inconsistentes respecto al request — status code veraz, contenido no |
+| Fail-slow gradual | `[Gunawi-2018]` | L2 | CPU/I-O | Rampa de saturación real de CPU (`stress-ng --cpu` con `--cpu-load` creciente) o de I-O (escritura a disco simulada creciente), no un `setTimeout` fijo — la intensidad sigue `I(t)` de Fase 2 §2.2 |
+| Fail-slow oscilante | `[Gunawi-2018]` (caso disco SATA §3) | L2 | I-O | Proceso de saturación de I-O que se activa/desactiva con autocorrelación temporal (cadena de Markov de 2 estados con probabilidad de permanencia alta), no Bernoulli sin memoria |
+| Limplock | `[Do-2013]` | L2 | I-O | Simular un recurso "cojo" (limpware): operación de I-O que completa pero con latencia extrema sostenida en cola, manteniendo p50 estable y solo afectando p99 — requiere un pool de I-O separado del hot path normal |
+| Gray failure / observabilidad diferencial | `[Huang-2017]` | L3 | Aplicación | Desacoplar el endpoint `/api/health` del comportamiento real: el health check reporta `UP` mientras las rutas funcionales están degradadas — estado interno y observable externo divergen explícitamente |
+| Partial failure por endpoint | `[Lou-2020]` | L1/L3 | Red/Aplicación | Extender el manifiesto para permitir `scenario`/campaña por `(servicio, endpoint)` en vez de por servicio completo; Envoy puede enrutar el fallo por `path` en L1, o la app puede discriminar por ruta en L3 |
+| Heavy-tail expansion | `[Dean-Barroso-2013]` | L1 | Red | Envoy con distribución de delay log-normal/Pareto (no uniforme) — p50 se mantiene, p99 se dispara; requiere que el filtro de fault injection soporte una distribución no uniforme (verificar en Fase 1 §1.3 si el Envoy nativo la soporta o si se necesita un pequeño proxy Lua adicional) |
+| Resource contention (knee curve) | `[Liu-2024-Erms]`, teoría M/M/c | L2 | CPU | Límite de `cpus` real vía cgroups combinado con generación de carga que se acerca a la capacidad — la latencia debe emerger de la cola M/M/c real, no de una fórmula hardcodeada |
+| Noisy neighbor / interferencia | `[Huang-2017]`, `[RDT-Intel]`, `[CausalNoisyNeighbor-2026]` | L2 | CPU/memoria compartida | Dos o más contenedores colocados en el mismo host compitiendo por el mismo `cpuset`/`mem` sin límites aislados (o con RDT si el host lo soporta) — requiere que la Arquitectura B de Fase 3 (estado/recurso compartido) exista primero |
+| Retry storm / thundering herd | `[Azure-RetryStorm]`, `[AWS-Jitter]` | L3 | Aplicación (cliente interno) | Añadir lógica de reintento a `callDownstream()` (hoy no reintenta en absoluto — ver Fase 1 §1.3) con política configurable (reintentos fijos vs. backoff+jitter) para poder comparar el escenario patológico (sin jitter) contra el mitigado (con jitter) |
+| Post-recovery overload | `[Azure-RetryStorm]`, `[Aonnis-2026]` | L3 | Aplicación | Cola/backlog interno que acumula requests rechazados durante una falla activa y los reintenta en ráfaga al recuperarse — depende de que exista retry storm (arriba) como precondición de diseño |
+| Cascading propagation | `[Sigelman-2010-Dapper]`, `[Janssens-2026-TNSM]` | L3 (comparte diseño con Fase 2 §2.1) | Aplicación | Ver especificación completa del estado de salud `h_i(t)` en Fase 2 §2.1 — este es el mismo mecanismo, documentado aquí solo por completitud de la taxonomía |
+| Anti-correlated noisy contention | `[Liu-2021-ResourceContention]`, `[Dean-Barroso-2013]` | L2 | CPU/memoria compartida | Dos servicios que comparten un recurso limitado (§ noisy neighbor) pero con una política de asignación que hace que cuando uno sube su consumo el otro explícitamente baja su rendimiento disponible (relación inversa declarada, no emergente por azar) |
+| Contextual anomaly (ruptura de estacionalidad) | `[Chandola-2009]`, `[Blazquez-2021]` | L3 (coordinado con Fase 2 §2.3) | Aplicación/temporal | Un valor de latencia/error que sería normal en hora pico es anómalo en madrugada — requiere que el mecanismo de fallo lea la hora simulada de `TemporalEngine` (Fase 2) y compare contra el baseline esperado para esa hora, no un umbral absoluto |
+| Concept drift (secuencia completa) | `[Lu-2019-ConceptDrift]`, `[Blazquez-2021]` | L3 | Aplicación | Evolución lenta y sostenida de `LATENCY_BASE`/`ERROR_RATE` a lo largo de una ejecución larga (horas/días), independiente de cualquier campaña de fallo activa — el "normal" deja de ser estático |
+| Changepoint / level shift | `[Blazquez-2021]`, `[Aminikhanghahi-2017]` | L3 | Aplicación | Cambio sostenido y abrupto de régimen (nuevo `LATENCY_BASE` permanente) sin pasar por un evento de fallo transitorio visible — se diferencia de concept drift en que es un salto, no una rampa |
+| Shapelet anomaly (cambio de forma local) | `[Wang-2025-Shapelet]`, `[Blazquez-2021]` | L3 | Aplicación | Alterar la distribución de latencia a bimodal o con forma distinta (no solo desplazar la media/magnitud como hace `BURSTY` hoy) — requiere muestrear de una mixtura de distribuciones en vez de una uniforme desplazada |
+| Frequency / phase shift | `[Wang-2025-Shapelet]`, `[TSAD-Foundations-2025]` | L3 (coordinado con Fase 2 §2.3) | Temporal | Romper la periodicidad de la curva horaria de `TemporalEngine` en una ventana declarada (adelantar/atrasar la fase del ciclo diario, o cambiar su período) |
+| Configuration drift | `[Huang-2017]` (caso Office 365), `[ARMO-2026]` | L3 | Aplicación | Cambio de un parámetro de configuración (ej. `LATENCY_VARIANCE`, una probabilidad de `downstream_calls`) en `t0` sin generar ningún log de error — la firma estadística del servicio cambia silenciosamente, sin que ningún fallo "visible" se dispare |
+
+## Checklist
+
+- [x] ~~Instalar y validar Chaos Mesh sobre el clúster Kubernetes de Fase 3 §3.0~~ ✅ **2026-08-31 (T-011).** Chaos Mesh **2.8.4**, 4 pods, 23 CRDs, **75 Mi**. **Esta fase deja de estar bloqueada.** Ver `ESTADO-ACTUAL.md` §16.1.
+
+> **Antes de implementar nada: responder C1 de `12-preguntas-de-orientacion.md`** — si el
+> catálogo de 20 fallos se implementa entero o se recorta. De esa respuesta cuelgan otras
+> dos decisiones del banco: si hace falta Prometheus como ground truth de los fallos L2
+> (E1) y si el broker de Kafka sigue sin compartirse entre arquitecturas (F2). Implementar
+> fallos antes de responderla es trabajo que puede resultar no usarse.
+- [ ] **T-215 — Mecanismo F: los primeros CRDs de Chaos Mesh, con comprobación dirigida.**
+  *(anotada 2026-09-05, paso 7 del orden de D-2.3 — no se implementa todavía)*
+  Chaos Mesh lleva instalado desde el 2026-08-31 con **23 CRDs registrados y cero experimentos
+  ejecutados**. El trabajo no es aprender la herramienta: es el descriptor de campaña (T-210) que
+  genera los CRDs desde una declaración y registra la ventana exacta como ground truth — con
+  `Schedule`, la ventana la fija el propio CRD y no hay que anotarla a mano.
+  **Hallazgo que cierra el riesgo R-1:** entre los CRDs está **`HTTPChaos`**, que aborta o retrasa
+  **por *path***, así que *partial failure por endpoint* se inyecta sin declarar coste por endpoint
+  en la app. También hay **`TimeChaos`** (desfase de reloj), un fallo que no está en la taxonomía
+  de §3 y que en sistemas reales es de los más difíciles de diagnosticar.
+  Criterio de aceptación, ya acordado en C2: **un fallo inyectado que no deja síntoma en las trazas
+  no es ground truth, es una etiqueta falsa** que envenena la evaluación de los cuatro modelos.
+- [ ] **T-216 — Mecanismo G: Byzantine y el endpoint de administración.**
+  *(anotada 2026-09-05, paso 8 del orden de D-2.3 — no se implementa todavía)*
+  Los fallos que **no pueden emerger de un recurso**: un pod saturado nunca va a corromper un campo
+  de la respuesta. Dos piezas:
+  **(a) *Configuration drift* sale casi gratis** — un endpoint `POST /admin/parametros` que mueva
+  `MAX_EN_VUELO` o `DEADLINE_MS` **en caliente** produce los regímenes 1 y 2 de §19.2, cada uno con
+  su firma, sin código nuevo. El `console.log` con marca de tiempo de ese cambio **es** el ground
+  truth de la ventana. `index.js` ya declara los dos con `let` a propósito.
+  **(b) Byzantine** es el único que necesita código de verdad: 200 con `Content-Length` coherente y
+  un campo alterado. Es el único fallo que ningún estadístico de latencia o error detecta.
+- [ ] Confirmar en Fase 1 §1.3 si `envoy.filters.http.fault` sigue siendo necesario como complemento de `NetworkChaos` (D-4.1) o si Chaos Mesh cubre por sí solo los casos L1 de la tabla §3.
+- [ ] Implementar L1 (fallos de red/protocolo) vía Chaos Mesh `NetworkChaos`: omission, timing fault, heavy-tail, partial failure por endpoint (los de menor costo, prioridad 1-2).
+- [ ] Implementar L2 (contención de recursos real) vía Chaos Mesh `StressChaos`/`IOChaos`: fail-slow gradual/oscilante, limplock, resource contention, noisy neighbor, anti-correlated contention.
+- [ ] Implementar L3 (estado de aplicación, código propio): Byzantine, gray failure, retry storm + post-recovery overload, cascading (comparte con Fase 2), contextual/concept drift/changepoint/shapelet/frequency shift, configuration drift, fail-stop.
+- [ ] Para cada fallo implementado, producir una prueba dirigida que confirme el síntoma esperado en las trazas (ej. para heavy-tail: confirmar en Trino que p50 se mantiene estable mientras p99 crece), y documentar su fundamento de realismo (criterio añadido en la confirmación de la pregunta #5, ver §2).
+- [ ] Actualizar el descriptor de campaña de fallos de Fase 2 §2.4 para incluir el nuevo campo `fault_type` con los valores de esta tabla.
+- [ ] Ajustar la matriz de priorización de §2 aplicando el criterio de realismo confirmado por el usuario, documentando explícitamente por qué cada fallo de Prioridad 1 se considera representativo de un sistema distribuido real (no solo fácil de simular).
+
+## Entregables
+
+1. Matriz de priorización confirmada (ajuste de §2).
+2. Los mecanismos L1/L2/L3 implementados según prioridad, cada uno documentado con: parámetros expuestos, recurso que consume, y prueba dirigida que confirma el síntoma.
+3. Tabla de taxonomía (§3) actualizada con estado de implementación (`pendiente` / `implementado` / `descartado`) por fallo.
+4. Extensión del JSON Schema de campaña de fallos (Fase 2) con el catálogo cerrado de `fault_type`.
+
+## Herramientas
+
+- **Chaos Mesh** (`[Chaos-Mesh-CNCF]`, D-4.1) — `NetworkChaos` para L1, `StressChaos`/`IOChaos` para L2, desplegado como parte de la infraestructura del clúster de Fase 3.
+- `envoy.filters.http.fault` como complemento opcional de L1 (a confirmar en checklist si aporta algo que `NetworkChaos` no cubra, ej. distribución de delay a nivel HTTP en vez de IP).
+- cgroups v2 (usado internamente por Chaos Mesh vía Kubernetes, ya no gestionado a mano).
+- Extensión de `generic-app` (Node/Express) para L3 — o su reemplazo si Fase 3 decide introducir tipos de nodo (`stateful-service`) que requieran otra base de código.
+
+## Riesgos y bloqueos potenciales
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| Chaos Mesh requiere permisos de administrador del clúster (CRDs, sidecar de inyección con privilegios de red/kernel) | Puede chocar con políticas de seguridad si el clúster Kubernetes es compartido con otras cargas | Documentar los permisos RBAC exactos que Chaos Mesh necesita como requisito explícito de despliegue del clúster de Fase 3, no como sorpresa a mitad de esta fase |
+| Implementar los fallos priorizados con rigor y con el criterio de realismo confirmado (§2) lleva más tiempo del disponible | Retraso de toda la cadena de fases 5-7 | Mantener la matriz de priorización (§2) como límite explícito de alcance; documentar cualquier fallo de Prioridad 2-3 que se decida omitir, en vez de dejarlo implícito |
+| Fallos L2 (contención real de recursos) pueden interferir entre sí si dos experimentos corren en el mismo host sin aislamiento | Ground truth contaminado (no se sabe si el síntoma vino del fallo inyectado o de interferencia del propio banco) | Cgroups estrictos por contenedor + documentar explícitamente qué recursos del host están dedicados a qué zona/arquitectura durante cada captura |
+| El síntoma de un fallo L3 (ej. concept drift) puede ser indistinguible en las trazas de simple ruido si no se calibra la magnitud | Ground truth débil, modelos no pueden aprender la diferencia | Validar cada mecanismo con la prueba dirigida (checklist) *antes* de darlo por implementado — no basta con que el código corra, el síntoma debe ser verificable en Trino/Redis |
+
+## Dependencias
+
+- Depende de Fase 3 §3.0 (clúster Kubernetes + Chaos Mesh operativo, D-4.1) — dependencia más estricta que en v0.1.0, ya no puede empezar L1/L2 en paralelo a Fase 3 sin ese prerrequisito.
+- Depende de Fase 1 (confirmar soporte real de Envoy como complemento) y coordina en paralelo con Fase 2 (comparten el mecanismo de cascada y de intensidad temporal).
+- Depende de Fase 3 para los fallos que requieren tipos de nodo/arista nuevos (noisy neighbor y anti-correlated contention requieren estado/recurso compartido, que solo existe en la Arquitectura B).
+- Es prerrequisito de Fase 5 (las series temporales deben poder anotarse con el `fault_type` real inyectado como ground truth) y de Fase 7 (las hipótesis por modelo se prueban contra tipos de fallo específicos, ver Fase 7 §1).
+
+## Definition of Done
+
+- La matriz de priorización final está documentada con el criterio de realismo (§2) aplicado explícitamente a cada fallo incluido.
+- Todos los fallos de prioridad 1 (mínimo) están implementados vía Chaos Mesh (L1/L2) o código propio (L3), probados con prueba dirigida, y su síntoma es verificable en Trino/Grafana.
+- El catálogo de `fault_type` está cerrado y versionado en el JSON Schema de campaña de fallos.
+
+---
+*Última edición: 2026-08-21 · Versión del plan: 0.8.0*

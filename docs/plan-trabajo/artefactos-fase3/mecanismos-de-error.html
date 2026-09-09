@@ -1,0 +1,699 @@
+<title>Siete mecanismos de error</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --paper:#F3F4F3; --card:#FFFFFF; --card-2:#E9ECEB; --hueco:#EDF0EF;
+  --ink:#14191C; --ink-2:#3B474C; --muted:#6C787D;
+  --rule:#D8DEDD; --rule-2:#BFC8C7;
+  --acento:#33556E; --acento-soft:#DFE7ED;
+  --presente:#2F6B4F; --presente-soft:#DCEBE3;
+  --parcial:#8A6008;  --parcial-soft:#F4E9D1;
+  --ausente:#6A7078;  --ausente-soft:#E4E7E8;
+  --defecto:#A03530;  --defecto-soft:#F6E0DE;
+  --display:"Archivo",Helvetica,Arial,sans-serif;
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#101416; --card:#181E20; --card-2:#20282A; --hueco:#161C1E;
+  --ink:#E8EDEC; --ink-2:#B0BCBE; --muted:#7F8C90;
+  --rule:#2A3335; --rule-2:#3A4547;
+  --acento:#7FAFD0; --acento-soft:#1B2C38;
+  --presente:#5CB98D; --presente-soft:#152E24;
+  --parcial:#DBA83C;  --parcial-soft:#382D11;
+  --ausente:#8E979C;  --ausente-soft:#242A2C;
+  --defecto:#E0736C;  --defecto-soft:#3A1E1C;
+}}
+:root[data-theme="dark"]{
+  --paper:#101416; --card:#181E20; --card-2:#20282A; --hueco:#161C1E;
+  --ink:#E8EDEC; --ink-2:#B0BCBE; --muted:#7F8C90;
+  --rule:#2A3335; --rule-2:#3A4547;
+  --acento:#7FAFD0; --acento-soft:#1B2C38;
+  --presente:#5CB98D; --presente-soft:#152E24;
+  --parcial:#DBA83C;  --parcial-soft:#382D11;
+  --ausente:#8E979C;  --ausente-soft:#242A2C;
+  --defecto:#E0736C;  --defecto-soft:#3A1E1C;
+}
+
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);
+  font-size:16.5px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1020px;margin:0 auto;padding:0 28px}
+p{margin:0 0 14px;max-width:68ch}
+code,.m{font-family:var(--mono);font-size:.87em;background:var(--card-2);
+  padding:1px 5px;border-radius:3px}
+strong{font-weight:600}
+a{color:var(--acento)}
+
+header.top{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--rule);
+  background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(8px)}
+.top .wrap{display:flex;gap:18px;align-items:baseline;padding:11px 28px;flex-wrap:wrap}
+.top .marca{font-family:var(--mono);font-size:12px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--muted)}
+.top nav{margin-left:auto;display:flex;gap:16px;flex-wrap:wrap}
+.top nav a{font-family:var(--mono);font-size:12px;color:var(--ink-2);
+  text-decoration:none;border-bottom:1px solid transparent;padding-bottom:2px}
+.top nav a:hover{color:var(--acento);border-bottom-color:var(--acento)}
+.top nav a:focus-visible{outline:2px solid var(--acento);outline-offset:3px}
+
+.portada{padding:56px 0 34px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.11em;
+  text-transform:uppercase;color:var(--acento);margin:0 0 16px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(36px,6vw,58px);
+  line-height:1.02;letter-spacing:-.024em;margin:0 0 20px;max-width:14ch;text-wrap:balance}
+.bajada{font-size:18.5px;line-height:1.56;color:var(--ink-2);max-width:62ch;margin:0}
+
+/* --- resumen --- */
+.resumen{border:1px solid var(--rule);border-radius:2px;overflow:hidden;
+  margin:34px 0 8px;background:var(--card)}
+.resumen .fila{display:grid;grid-template-columns:34px 1fr 132px;gap:16px;
+  align-items:center;padding:12px 18px;border-bottom:1px solid var(--rule)}
+.resumen .fila:last-child{border-bottom:none}
+.resumen .id{font-family:var(--display);font-weight:700;font-size:17px;color:var(--acento)}
+.resumen .nom{font-size:15px}
+.resumen .nom b{font-weight:600}
+.resumen .nom span{color:var(--muted);font-size:13.5px}
+.estado{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+  padding:3px 9px;border-radius:3px;font-weight:500;text-align:center;white-space:nowrap}
+.estado.si{background:var(--presente-soft);color:var(--presente)}
+.estado.pa{background:var(--parcial-soft);color:var(--parcial)}
+.estado.no{background:var(--ausente-soft);color:var(--ausente)}
+.estado.df{background:var(--defecto-soft);color:var(--defecto)}
+
+/* --- secciones --- */
+section{padding:44px 0;border-top:1px solid var(--rule)}
+.mech > .cab{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px}
+.mech .letra{font-family:var(--display);font-weight:700;font-size:34px;
+  line-height:1;color:var(--acento);letter-spacing:-.02em}
+h2{font-family:var(--display);font-weight:600;font-size:27px;line-height:1.16;
+  letter-spacing:-.015em;margin:0;text-wrap:balance}
+h3{font-family:var(--display);font-weight:600;font-size:20px;margin:0 0 12px;
+  letter-spacing:-.01em}
+h4{font-family:var(--sans);font-weight:600;font-size:13px;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--muted);margin:24px 0 8px}
+ul{max-width:66ch;padding-left:20px;margin:0 0 14px}
+li{margin-bottom:6px}
+
+.hoy{background:var(--hueco);border-left:3px solid var(--rule-2);
+  padding:14px 18px;margin:16px 0;border-radius:0 2px 2px 0;max-width:72ch}
+.hoy.def{border-left-color:var(--defecto);background:var(--defecto-soft)}
+.hoy .rot{font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.hoy.def .rot{color:var(--defecto)}
+.hoy p{margin:0;font-size:15px;color:var(--ink-2)}
+.hoy p + p{margin-top:10px}
+
+pre{font-family:var(--mono);font-size:13px;line-height:1.7;margin:16px 0;
+  background:var(--card);border:1px solid var(--rule);border-radius:2px;
+  padding:16px 18px;overflow-x:auto;color:var(--ink-2)}
+pre b{color:var(--ink);font-weight:500}
+pre .c{color:var(--muted)}
+
+.desbloquea{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.desbloquea .f{font-family:var(--mono);font-size:11.5px;padding:3px 9px;
+  border:1px solid var(--acento);color:var(--acento);border-radius:3px}
+
+.tabla{margin:22px 0;overflow-x:auto;border:1px solid var(--rule);
+  border-radius:2px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:480px}
+th{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--muted);font-weight:500;text-align:left;padding:11px 14px;
+  border-bottom:1px solid var(--rule-2);white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--rule);vertical-align:baseline}
+tbody tr:last-child td{border-bottom:none}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+td.k{font-family:var(--mono);font-size:13px;white-space:nowrap}
+caption{caption-side:bottom;text-align:left;font-size:13.5px;color:var(--muted);
+  padding:12px 14px;border-top:1px solid var(--rule)}
+
+figure{margin:28px 0}
+figure .lienzo{background:var(--card);border:1px solid var(--rule);
+  border-radius:2px;padding:22px 20px;overflow-x:auto}
+figure svg{display:block;max-width:100%;height:auto;margin:0 auto;color:var(--ink-2)}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:11px;max-width:66ch;line-height:1.55}
+figcaption b{color:var(--ink-2);font-weight:500}
+
+.orden{display:grid;gap:1px;background:var(--rule);border:1px solid var(--rule);
+  border-radius:2px;overflow:hidden;margin-top:22px}
+.orden .f{background:var(--card);padding:15px 20px;display:grid;
+  grid-template-columns:30px 1fr;gap:16px;align-items:start}
+.orden .n{font-family:var(--display);font-weight:700;color:var(--acento);font-size:17px}
+.orden .t{font-size:15px;color:var(--ink-2);max-width:64ch}
+.orden .t b{color:var(--ink);font-weight:600}
+.cierre{padding:44px 0 72px;border-top:1px solid var(--rule)}
+
+@media (max-width:640px){
+  .wrap{padding:0 18px}
+  .resumen .fila{grid-template-columns:26px 1fr;gap:10px}
+  .resumen .fila .estado{grid-column:2}
+  .orden .f{grid-template-columns:1fr;gap:5px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <span class="marca">Banco experimental · D-2.3</span>
+    <nav>
+      <a href="#defecto">El defecto</a>
+      <a href="#mecanismos">Los siete</a>
+      <a href="#orden">Orden</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<div class="portada">
+  <p class="eyebrow">Inventario de mecanismos · Fases 2 y 4</p>
+  <h1>Siete mecanismos de error</h1>
+  <p class="bajada">Qué produce un 5xx en el banco cuando se retira <code>Math.random()</code>.
+  Qué hay hoy en el código, qué comportamiento añade cada pieza al simulador, y cómo construirla.
+  Uno de los siete lo di por implementado y no lo está — y su ausencia explica una anomalía que
+  llevaba meses en el corpus.</p>
+
+  <div class="resumen">
+    <div class="fila"><span class="id">A</span>
+      <span class="nom"><b>Shedding por saturación</b> · <span>rechazo rápido contra un límite de peticiones en vuelo</span></span>
+      <span class="estado no">ausente</span></div>
+    <div class="fila"><span class="id">B</span>
+      <span class="nom"><b>Timeout del llamador</b> · <span>el que espera se rinde</span></span>
+      <span class="estado pa">parcial</span></div>
+    <div class="fila"><span class="id">C</span>
+      <span class="nom"><b>Deadline propio</b> · <span>el servicio se rinde consigo mismo</span></span>
+      <span class="estado no">ausente</span></div>
+    <div class="fila"><span class="id">D</span>
+      <span class="nom"><b>Propagación de dependencia</b> · <span>el fallo del hijo sube al padre</span></span>
+      <span class="estado df">ausente · y creí que estaba</span></div>
+    <div class="fila"><span class="id">E</span>
+      <span class="nom"><b>OOM contra el límite de memoria</b> · <span>fail-stop real</span></span>
+      <span class="estado pa">media hecha</span></div>
+    <div class="fila"><span class="id">F</span>
+      <span class="nom"><b>Chaos Mesh</b> · <span>red, recurso, protocolo</span></span>
+      <span class="estado pa">instalado, sin usar</span></div>
+    <div class="fila"><span class="id">G</span>
+      <span class="nom"><b>Estado de aplicación (L3)</b> · <span>lo que no puede emerger de un recurso</span></span>
+      <span class="estado no">vestigial</span></div>
+    <div class="fila"><span class="id">4xx</span>
+      <span class="nom"><b>Peticiones malformadas del cliente</b> · <span>la columna que hoy está muerta</span></span>
+      <span class="estado no">ausente</span></div>
+  </div>
+</div>
+
+<section id="defecto">
+  <h3>Antes de los siete: la corrección</h3>
+  <p>En la conversación di el mecanismo <b>D</b> por implementado. No lo está, y la forma en que
+  no lo está importa.</p>
+  <p><code>unaLlamada()</code> captura el fallo del hijo y devuelve
+  <span class="m">{ target, status: 'ERROR', error }</span>. Pero la ruta que la invoca hace
+  <span class="m">res.json({ ... , downstream_calls: downstream })</span> —
+  <code>index.js:231</code> — <strong>sin mirar el contenido</strong>. El resultado es que un
+  servicio cuyo hijo ha fallado responde <strong>200 OK con el fallo enterrado en el cuerpo</strong>.</p>
+
+  <div class="tabla">
+    <table>
+      <caption>Tasa de 5xx por servicio en la arquitectura A, sobre 2 014 129 filas. La cadena es
+      <code>catalog → orders → payments → auth</code>.</caption>
+      <thead><tr><th>Servicio</th><th class="n">5xx observado</th><th>Qué debería verse si D existiera</th></tr></thead>
+      <tbody>
+        <tr><td class="k">catalog-api</td><td class="n">5,00 %</td><td>por encima de orders</td></tr>
+        <tr><td class="k">orders-api</td><td class="n">4,97 %</td><td>heredaría de payments, que está al 49,94 %</td></tr>
+        <tr><td class="k">payments-api</td><td class="n">49,94 %</td><td>—</td></tr>
+        <tr><td class="k">auth-api</td><td class="n">5,10 %</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Las tasas son <strong>planas</strong>. Con la mitad de las llamadas a <code>payments-api</code>
+  fallando, <code>orders-api</code> sigue en su 4,97 % propio: no hereda nada. Es la prueba
+  medida de que la propagación no existe.</p>
+
+  <div class="hoy def">
+    <div class="rot">El efecto colateral</div>
+    <p>Un servicio que responde <strong>200 mientras su dependencia falla</strong> es la definición
+    literal de <em>gray failure</em> de <span class="m">[Huang-2017]</span>: el observable externo
+    dice que todo va bien y el estado interno dice que no. El banco lleva meses produciéndolo
+    <strong>sin querer</strong>.</p>
+    <p>Y eso contamina el ground truth de cualquier campaña futura: una traza con 200 que en
+    realidad venía degradada se etiquetaría como normal.</p>
+  </div>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 700 252" role="img" aria-label="Hoy, cuando payments-api devuelve 500, orders-api captura el fallo y responde 200 OK con el error dentro del cuerpo JSON, así que su fila de traza dice 200. En la propuesta, orders-api inspecciona el resultado y propaga un 5xx, con lo que la fila de traza registra el fallo donde ocurre.">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/></marker>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--defecto)"/></marker>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--presente)"/></marker>
+        </defs>
+
+        <text x="0" y="14" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.1" fill="currentColor" opacity=".6">HOY</text>
+        <rect x="0" y="34" width="74" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/>
+        <text x="37" y="56" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".75">cliente</text>
+        <rect x="134" y="34" width="126" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="197" y="56" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">orders-api</text>
+        <rect x="320" y="34" width="136" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="388" y="56" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">payments-api</text>
+        <line x1="74" y1="46" x2="130" y2="46" stroke="currentColor" stroke-width="1.3" marker-end="url(#a1)"/>
+        <line x1="260" y1="46" x2="316" y2="46" stroke="currentColor" stroke-width="1.3" marker-end="url(#a1)"/>
+        <line x1="320" y1="88" x2="266" y2="88" stroke="var(--defecto)" stroke-width="1.3" marker-end="url(#a2)"/>
+        <text x="293" y="82" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--defecto)">500</text>
+        <line x1="134" y1="88" x2="80" y2="88" stroke="currentColor" stroke-width="1.3" marker-end="url(#a1)"/>
+        <text x="107" y="82" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">200</text>
+        <rect x="482" y="34" width="218" height="54" rx="2" fill="var(--defecto-soft)" stroke="var(--defecto)" stroke-width="1.3"/>
+        <text x="496" y="53" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--defecto)">fila de traza: 200</text>
+        <text x="496" y="71" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="var(--defecto)">el fallo va dentro del cuerpo JSON</text>
+
+        <line x1="0" y1="122" x2="700" y2="122" stroke="currentColor" stroke-width="1" opacity=".16"/>
+
+        <text x="0" y="150" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.1" fill="currentColor" opacity=".6">PROPUESTO</text>
+        <rect x="0" y="170" width="74" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".6"/>
+        <text x="37" y="192" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".75">cliente</text>
+        <rect x="134" y="170" width="126" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="197" y="192" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">orders-api</text>
+        <rect x="320" y="170" width="136" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="388" y="192" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">payments-api</text>
+        <line x1="74" y1="182" x2="130" y2="182" stroke="currentColor" stroke-width="1.3" marker-end="url(#a1)"/>
+        <line x1="260" y1="182" x2="316" y2="182" stroke="currentColor" stroke-width="1.3" marker-end="url(#a1)"/>
+        <line x1="320" y1="224" x2="266" y2="224" stroke="var(--defecto)" stroke-width="1.3" marker-end="url(#a2)"/>
+        <text x="293" y="218" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--defecto)">500</text>
+        <line x1="134" y1="224" x2="80" y2="224" stroke="var(--presente)" stroke-width="1.6" marker-end="url(#a3)"/>
+        <text x="107" y="218" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--presente)">503</text>
+        <rect x="482" y="170" width="218" height="54" rx="2" fill="var(--presente-soft)" stroke="var(--presente)" stroke-width="1.3"/>
+        <text x="496" y="189" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--presente)">fila de traza: 503</text>
+        <text x="496" y="207" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="var(--presente)">la cascada existe y se puede seguir</text>
+      </svg>
+    </div>
+    <figcaption><b>La única arista que cambia es la de vuelta.</b> Hoy <code>orders-api</code>
+    convierte el fallo de su hijo en un 200; con D lo propaga. Sin ese cambio,
+    <em>cascading propagation</em> —fallo de Prioridad 1 y el eje de la hipótesis de GDN— no tiene
+    mecanismo, y el banco produce <em>gray failure</em> por accidente en vez de a propósito.</figcaption>
+  </figure>
+</section>
+
+<section id="mecanismos" class="mech">
+  <div class="cab"><span class="letra">A</span><h2>Shedding por saturación</h2>
+    <span class="estado no">ausente</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p>Nada. No existe ningún límite de concurrencia: Node atiende cuantas peticiones lleguen y la
+    única cola es la del bucle de eventos — sin techo, sin visibilidad y sin métrica.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p>Es la pieza que produce la <strong>línea base de error no nula sin declarar ninguna
+  probabilidad</strong>. Con la carga sorteada de una normal y el límite justo sobre el codo, alguna
+  ráfaga lo cruza: la tasa resultante es función de la utilización y de σ, así que sube y baja
+  <em>con el ciclo diario</em> — casi cero de noche, un pequeño porcentaje en el pico.</p>
+  <p>Y deja una firma que ningún otro mecanismo deja: <strong>latencia bimodal</strong>. Los
+  rechazos son casi instantáneos, los aceptados están lentos. Un histograma de latencia con dos
+  modas es shedding y no otra cosa.</p>
+
+  <h4>Cómo implementarlo</h4>
+<pre><span class="c">// middleware, ANTES del trabajo. Sustituye a behaviorMiddleware.</span>
+let enVuelo = 0;
+const MAX_EN_VUELO = parseInt(process.env.MAX_EN_VUELO || '64');
+
+app.use((req, res, next) =&gt; {
+  if (PROBE_PATHS.some((p) =&gt; req.path.endsWith(p))) return next();   <span class="c">// se conserva</span>
+  if (enVuelo &gt;= MAX_EN_VUELO) {
+    res.set('Retry-After', '1');
+    res.set('X-Shed', '1');            <span class="c">// para distinguirlo en el access.log</span>
+    return res.status(503).json({ error: 'overloaded', en_vuelo: enVuelo });
+  }
+  enVuelo++;
+  res.on('finish', () =&gt; { enVuelo--; });
+  next();
+});</pre>
+  <p><code>MAX_EN_VUELO</code> <strong>se calibra, no se calcula</strong>: barrer la tasa, localizar
+  el codo donde el p95 empieza a subir de forma superlineal, y fijarlo justo por encima. Se declara
+  en el manifiesto con la nota de cómo se obtuvo — misma disciplina que T-027.</p>
+  <p>La cabecera <code>X-Shed</code> importa: sin ella, un 503 por sobrecarga y un 503 por
+  propagación son indistinguibles en la traza, y son dos fallos distintos.</p>
+  <div class="desbloquea"><span class="f">resource contention</span><span class="f">línea base cíclica</span><span class="f">configuration drift (mover el límite)</span></div>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 700 208" role="img" aria-label="Un eje de utilización del presupuesto de CPU del pod, con el codo marcado. Según dónde se sitúe el límite de peticiones en vuelo respecto al codo salen tres regímenes: rechazar con CPU de sobra, la línea base sana, o una cola sin límite que nunca rechaza.">
+        <rect x="56" y="30" width="544" height="20" rx="2" fill="var(--acento-soft)" stroke="var(--acento)" stroke-width="1.2"/>
+        <line x1="430" y1="22" x2="430" y2="182" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity=".55"/>
+        <text x="56" y="66" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">0</text>
+        <text x="430" y="20" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor">codo</text>
+        <text x="600" y="66" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".62">límite del cgroup</text>
+        <text x="608" y="45" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="var(--acento)">CPU</text>
+
+        <polygon points="300,84 306,96 294,96" fill="var(--parcial)"/>
+        <line x1="300" y1="96" x2="300" y2="104" stroke="var(--parcial)" stroke-width="1.3"/>
+        <text x="314" y="101" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--parcial)">rechaza con CPU de sobra — error ↑, latencia plana</text>
+
+        <polygon points="466,124 472,136 460,136" fill="var(--presente)"/>
+        <line x1="466" y1="136" x2="466" y2="144" stroke="var(--presente)" stroke-width="1.6"/>
+        <text x="480" y="141" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--presente)">línea base sana</text>
+
+        <polygon points="638,164 644,176 632,176" fill="var(--defecto)"/>
+        <line x1="638" y1="176" x2="638" y2="184" stroke="var(--defecto)" stroke-width="1.3"/>
+        <text x="624" y="181" text-anchor="end" font-family="IBM Plex Sans, sans-serif" font-size="11.5" fill="var(--defecto)">nunca rechaza: cola sin límite — el error aparece en el llamador</text>
+
+        <text x="56" y="196" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".55">posición de MAX_EN_VUELO respecto al codo</text>
+      </svg>
+    </div>
+    <figcaption><b>Los dos umbrales no son alternativas: lo que decide el comportamiento es su
+    posición relativa.</b> El régimen sano es el central; los otros dos son fallos inyectables que
+    no necesitan mecanismo nuevo — basta mover el límite en caliente.</figcaption>
+  </figure>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">B</span><h2>Timeout del llamador</h2>
+    <span class="estado pa">parcial</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p><code>index.js:82</code> — <span class="m">signal: AbortSignal.timeout(5000)</span> en cada
+    llamada saliente, con su <code>catch</code>. El mecanismo de rendirse <strong>existe y
+    funciona</strong>.</p>
+    <p>Lo que le falta es doble: el plazo está <strong>fijo a 5 000 ms en el código</strong>, no es
+    parámetro de la arista; y agotarlo <strong>no tiene consecuencia</strong>, porque el resultado
+    va al cuerpo JSON y nadie lo mira. Es el mecanismo D otra vez.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p>Es el que hace que <strong>el error aparezca aguas arriba del problema</strong>. Un pod
+  saturado que solo se pone lento no registra ningún error propio; el 5xx lo escribe quien lo
+  llamaba. Ese desplazamiento entre <em>dónde está la causa</em> y <em>dónde se ve el síntoma</em>
+  es exactamente el problema de localización que GDN debe resolver mejor que USAD, y sin B no
+  existe en el banco.</p>
+
+  <h4>Cómo implementarlo</h4>
+<pre><span class="c">// el plazo pasa a ser propiedad de la ARISTA, no constante del código</span>
+{ "from": "orders-api", "to": "payments-api", "kind": "sync-http",
+  "path": "/payments-api/checkout", "probability": 0.5,
+  <b>"timeout_ms": 2000</b> }</pre>
+  <p>Con el plazo por arista se puede declarar un llamador impaciente y otro paciente sobre el mismo
+  destino — que es lo que produce firmas distintas ante la misma degradación, y lo que hace del
+  <em>timing fault</em> un fallo con parámetro en vez de una etiqueta.</p>
+  <div class="desbloquea"><span class="f">timing fault</span><span class="f">omission</span><span class="f">mitad de cascading propagation</span></div>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">C</span><h2>Deadline propio del servicio</h2>
+    <span class="estado no">ausente</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p>Nada. Un servicio nunca se rinde consigo mismo: si su trabajo y sus llamadas tardan diez
+    segundos, espera diez segundos.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p>Es lo que decide <strong>dónde se registra el 5xx</strong>, que es el riesgo R-4. Sin C, un
+  pod saturado se ve sano en su propia tasa de error y el fallo se atribuye al llamador. Con C, el
+  culpable escribe su propia fila.</p>
+  <p>Sugiero <strong>tenerlo con un plazo generoso</strong>: así existe la fila del culpable en el
+  caso normal, y el timeout del llamador (B) solo actúa cuando ni siquiera el plazo propio se
+  respeta — que es un fallo más grave y merece una firma distinta.</p>
+
+  <h4>Cómo implementarlo</h4>
+<pre>const ac = new AbortController();
+const plazo = setTimeout(() =&gt; ac.abort(), DEADLINE_MS);
+try {
+  const estado     = await tocarEstadoCompartido(ac.signal);
+  const downstream = await callDownstream(reqId, ac.signal);
+  res.json({ ... });
+} catch (e) {
+  if (ac.signal.aborted) return res.status(503).json({ error: 'deadline' });
+  throw e;
+} finally { clearTimeout(plazo); }</pre>
+  <p>Nota de implementación que no es obvia: el <code>AbortController</code> tiene que llegar
+  <strong>hasta las llamadas salientes y hasta el cliente RESP del estado compartido</strong>. Si
+  solo cubre el trabajo local, el deadline no interrumpe nada de lo que de verdad tarda.</p>
+  <div class="desbloquea"><span class="f">atribución correcta del error</span><span class="f">limplock</span></div>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">D</span><h2>Propagación de dependencia</h2>
+    <span class="estado df">ausente · es la corrección</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p>El fallo del hijo se captura y se descarta: <code>index.js:231</code> serializa
+    <span class="m">downstream_calls</span> en el cuerpo y responde 200. Ver la sección del defecto
+    más arriba, con la prueba medida.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p>La cascada. Es el fallo de Prioridad 1 sobre el que se apoya la hipótesis central de GDN
+  —«es el único de los cuatro con ventaja estructural para localizar el origen de una
+  propagación»— y hoy el banco no puede producirlo.</p>
+  <p>Y algo más valioso: convierte el <em>gray failure</em> accidental en uno
+  <strong>declarado</strong>. Porque la decisión interesante no es «propagar o no», es
+  <strong>la política</strong>:</p>
+  <div class="tabla">
+    <table>
+      <caption>La política de propagación como variable declarada por nodo. Las tres son
+      comportamientos reales de sistemas en producción.</caption>
+      <thead><tr><th>Política</th><th>Comportamiento</th><th>Qué produce en la serie</th></tr></thead>
+      <tbody>
+        <tr><td class="k">estricta</td><td>cualquier hijo fallido → 5xx propio</td><td>cascada nítida; el error se propaga hasta el borde</td></tr>
+        <tr><td class="k">parcial</td><td>degrada: 200 con menos contenido y una cabecera que lo dice</td><td><strong>gray failure declarado</strong> — el código miente, el tamaño de respuesta no</td></tr>
+        <tr><td class="k">tolerante</td><td>ignora al hijo</td><td>el comportamiento de hoy, ahora a propósito</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>La política <code>parcial</code> es especialmente buena para el experimento: el
+  <span class="m">status_response</span> dice 200 pero el <span class="m">resp_body_size</span>
+  cae. Un modelo que solo mire la tasa de error no lo ve; uno que mire el tamaño de respuesta sí.
+  <strong>Eso discrimina entre modelos</strong>, que es para lo que existe el banco.</p>
+
+  <h4>Cómo implementarlo</h4>
+<pre>const fallidas = downstream.filter((d) =&gt; d.status === 'ERROR' || d.status &gt;= 500);
+
+switch (POLITICA_DEPENDENCIA) {                     <span class="c">// del manifiesto, por nodo</span>
+  case 'estricta':
+    if (fallidas.length) return res.status(503).json({ error: 'dependencia', fallidas });
+    break;
+  case 'parcial':
+    if (fallidas.length) {
+      res.set('X-Degradado', String(fallidas.length));
+      return res.json({ products: [], parcial: true });   <span class="c">// 200, cuerpo menor</span>
+    }
+    break;
+  case 'tolerante': break;
+}</pre>
+  <div class="desbloquea"><span class="f">cascading propagation</span><span class="f">gray failure declarado</span><span class="f">partial failure</span></div>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">E</span><h2>OOM contra el límite de memoria</h2>
+    <span class="estado pa">media hecha</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p>La infraestructura está: <code>values.yaml:56</code> declara
+    <span class="m">limMem: 96Mi</span> para el contenedor <code>core</code>. El techo existe y el
+    kernel lo hará cumplir.</p>
+    <p>Lo que falta es <strong>que algo consuma memoria</strong>. El conjunto residente medido de
+    los ocho servicios es de 27 a 35 Mi y no crece: el límite nunca se acerca.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p><em>Fail-stop</em> real, y es el <strong>único fallo con evidencia fuera de la traza</strong>:
+  el pod muere, <code>RESTARTS</code> sube, la serie tiene un hueco y luego un arranque en frío. Un
+  modelo que solo ve la serie tiene que inferirlo de la discontinuidad; el ground truth lo tiene
+  exacto por otra vía. Esa asimetría es útil para la evaluación.</p>
+  <p>También alimenta la regla de validez de ventanas de T-205: una ventana con <code>oom-kill</code>
+  se descarta o se repite, y sin este mecanismo esa regla nunca se ejercita.</p>
+
+  <h4>Cómo implementarlo</h4>
+<pre><span class="c">// residente declarado, asignado AL ARRANCAR — nunca por peticion.</span>
+<span class="c">// La memoria del host va al 66 %: asignar por peticion es lo unico</span>
+<span class="c">// que puede tumbar el banco entero.</span>
+const RESIDENTE = Buffer.alloc(RESIDENTE_MB * 1024 * 1024);
+
+<span class="c">// por peticion solo se TOCA una porcion, sorteada de la normal:</span>
+<span class="c">// obliga a que las paginas esten residentes de verdad, sin crecer.</span>
+function tocarMemoria(kb) {
+  const paso = 4096, n = (kb * 1024) / paso;
+  let off = (Math.random() * (RESIDENTE.length - kb * 1024)) | 0;
+  for (let i = 0; i &lt; n; i++) RESIDENTE[off + i * paso] ^= 1;
+}</pre>
+  <p>Para la campaña, el OOM no se provoca desde la app: se provoca con
+  <code>StressChaos</code> de memoria, que compite contra el residente dentro del mismo cgroup
+  hasta cruzar el límite. Así el fallo es del kernel, no del código — que es el requisito.</p>
+  <div class="desbloquea"><span class="f">fail-stop</span><span class="f">post-recovery overload</span><span class="f">regla de validez T-205</span></div>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">F</span><h2>Chaos Mesh</h2>
+    <span class="estado pa">instalado, nunca usado</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p>Chaos Mesh 2.8.4, 4 pods, <strong>23 CRDs registrados</strong> y
+    <strong>cero experimentos ejecutados</strong>. Está montado y medido (75 Mi en reposo) desde el
+    31 de agosto, y no se ha lanzado ni uno.</p>
+  </div>
+
+  <h4>Un hallazgo que cierra un riesgo abierto</h4>
+  <p>Entre los 23 CRDs está <strong><code>HTTPChaos</code></strong>, que aborta o retrasa
+  <strong>por <em>path</em></strong>, no por pod. Eso resuelve el riesgo <strong>R-1</strong> que
+  registramos hace un rato: <em>partial failure por endpoint</em> se puede inyectar sin necesidad
+  de declarar coste por endpoint en la app, que es justo lo que tu diseño descartaba.</p>
+  <p>También hay <code>TimeChaos</code> (desplaza el reloj del pod), que da <em>clock skew</em> —
+  un fallo que ni siquiera está en la taxonomía y que en sistemas distribuidos reales es de los
+  más difíciles de diagnosticar.</p>
+
+  <h4>Cómo implementarlo</h4>
+  <div class="tabla">
+    <table>
+      <caption>Correspondencia CRD → fallo del catálogo de Fase 4 §3. Todos los CRDs ya están
+      registrados en el clúster.</caption>
+      <thead><tr><th>CRD</th><th>Qué hace</th><th>Fallos que habilita</th></tr></thead>
+      <tbody>
+        <tr><td class="k">NetworkChaos</td><td>delay con distribución, loss, corrupt, partition</td><td>omission, timing fault, heavy-tail, partición</td></tr>
+        <tr><td class="k">StressChaos</td><td>compite por CPU o memoria dentro del cgroup</td><td>noisy neighbor, fail-slow gradual, resource contention</td></tr>
+        <tr><td class="k">HTTPChaos</td><td>abort o delay <strong>por path</strong></td><td><strong>partial failure por endpoint</strong> (cierra R-1)</td></tr>
+        <tr><td class="k">IOChaos</td><td>latencia y errores de sistema de ficheros</td><td>la capa de I/O que aplazamos en la app</td></tr>
+        <tr><td class="k">PodChaos</td><td>kill, failure, container-kill</td><td>fail-stop sin depender del OOM</td></tr>
+        <tr><td class="k">TimeChaos</td><td>desplaza el reloj del pod</td><td>clock skew — no está en la taxonomía todavía</td></tr>
+        <tr><td class="k">Schedule</td><td>cron sobre cualquiera de los anteriores</td><td>las ventanas de campaña de Fase 2 §2.4</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>El trabajo no es aprender Chaos Mesh: es el <strong>descriptor de campaña</strong> (T-210) que
+  genera estos CRDs desde una declaración y registra la ventana exacta como ground truth. Con
+  <code>Schedule</code>, la ventana la fija el propio CRD y no hay que anotarla a mano.</p>
+  <p>Y el criterio de aceptación ya está acordado (C2): <strong>un fallo inyectado que no deja
+  síntoma en las trazas no es ground truth, es una etiqueta falsa</strong> que envenena la
+  evaluación de los cuatro modelos. Cada CRD que se añada necesita su comprobación dirigida.</p>
+  <div class="desbloquea"><span class="f">toda la capa L1 y L2</span><span class="f">cierra R-1</span></div>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">G</span><h2>Estado de aplicación (L3)</h2>
+    <span class="estado no">vestigial</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p>Un solo endpoint: <code>index.js:262</code> — <span class="m">/api/error</span>, un 500 fijo
+    con el mensaje «Simulated endpoint error». <strong>El generador de tráfico nunca lo llama.</strong>
+    Es todo lo que existe de L3 y no se usa.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p>Los fallos que <strong>no pueden emerger de un recurso</strong> por definición. Un pod
+  saturado nunca va a corromper un campo de la respuesta; eso hay que escribirlo.</p>
+  <ul>
+    <li><strong>Byzantine / corrupción</strong> — 200 con <code>Content-Length</code> coherente y
+    un campo alterado. Es el único fallo que ningún estadístico de latencia o error detecta: hay
+    que mirar el contenido.</li>
+    <li><strong>Configuration drift</strong> — y este <strong>sale casi gratis</strong> con lo ya
+    decidido: mover <code>MAX_EN_VUELO</code> o <code>DEADLINE_MS</code> en caliente produce los
+    regímenes 1 y 2 del diagrama de arriba, cada uno con su firma. No hace falta código nuevo,
+    solo un endpoint de administración que los cambie.</li>
+    <li><strong>Gray failure deliberado</strong> — la política <code>parcial</code> del mecanismo D,
+    ya cubierta.</li>
+  </ul>
+
+  <h4>Cómo implementarlo</h4>
+<pre><span class="c">// endpoint de administracion, fuera de la ruta de negocio y fuera de la traza</span>
+adminRouter.post('/admin/parametros', (req, res) =&gt; {
+  <span class="c">// configuration drift: mover un umbral EN CALIENTE, con marca de tiempo</span>
+  if (req.body.max_en_vuelo) MAX_EN_VUELO = req.body.max_en_vuelo;
+  if (req.body.deadline_ms)  DEADLINE_MS  = req.body.deadline_ms;
+  console.log(`[DRIFT] ${new Date().toISOString()} ${JSON.stringify(req.body)}`);
+  res.json({ max_en_vuelo: MAX_EN_VUELO, deadline_ms: DEADLINE_MS });
+});</pre>
+  <p>Ese <code>console.log</code> con marca de tiempo <strong>es el ground truth</strong> del
+  <em>configuration drift</em>: la ventana exacta en que el parámetro cambió, sin necesidad de
+  anotarla aparte.</p>
+  <div class="desbloquea"><span class="f">Byzantine</span><span class="f">configuration drift</span><span class="f">gray failure deliberado</span></div>
+</section>
+
+<section class="mech">
+  <div class="cab"><span class="letra">4xx</span><h2>Peticiones malformadas del cliente</h2>
+    <span class="estado no">ausente</span></div>
+
+  <div class="hoy">
+    <div class="rot">Qué hay hoy</div>
+    <p><span class="m">pct_4xx</span> es <strong>0,00 en los ocho servicios</strong> de las dos
+    arquitecturas. La columna existe en el esquema, Fase 5 la separa explícitamente de los 5xx en la
+    familia «calidad» y el panel 6.1 quiere distinguirlas — y no hay ni un 4xx en 3,2 millones de
+    filas.</p>
+  </div>
+
+  <h4>Qué añade al simulador</h4>
+  <p>Un rasgo <strong>independiente del estado del servidor</strong>, que es lo que lo hace valioso:
+  todas las demás columnas de calidad se mueven juntas cuando el servicio se degrada. La tasa de
+  4xx no. Un modelo que confunda las dos está aprendiendo mal, y hoy no hay forma de saberlo porque
+  la columna es constante.</p>
+  <p>Con el ciclo diario, además, la tasa de 4xx debería mantenerse <em>plana</em> mientras la de
+  5xx sube y baja — un contraste que hace de las dos columnas juntas un discriminante mejor que
+  cualquiera por separado.</p>
+
+  <h4>Cómo implementarlo</h4>
+  <p>En <code>traffic_generator.py</code>, en <code>Persona.get_endpoint()</code>: una fracción
+  declarada de peticiones sale con un <em>path</em> inexistente o un parámetro fuera de rango. No
+  toca la app — Envoy o Express devuelven 404/400 solos.</p>
+<pre>MALFORMADAS = float(os.getenv("TASA_MALFORMADAS", "0.01"))
+
+if random.random() &lt; MALFORMADAS:
+    return f"/{self.zone}/{app}/no-existe-{uuid.uuid4().hex[:6]}"   <span class="c"># 404</span></pre>
+  <div class="desbloquea"><span class="f">tasa de 4xx como rasgo vivo</span><span class="f">panel 6.1</span></div>
+</section>
+
+<section>
+  <h3>Lo que ya está y protege el ground truth — no tocarlo</h3>
+  <p>Dos piezas del código actual sobreviven íntegras al rediseño, y conviene decirlo para que
+  nadie las retire junto con <code>behaviorMiddleware</code>:</p>
+  <ul>
+    <li><strong>La exclusión de las sondas</strong> (<code>index.js:190</code>). Si
+    <code>/api/health</code> y <code>/api/ready</code> pasaran por el mecanismo de comportamiento,
+    un pod saturado fallaría su <em>probe</em>, el kubelet lo reiniciaría, y el orquestador estaría
+    inyectando un fallo indistinguible en la traza del que se quería simular. Con shedding real este
+    riesgo es <em>mayor</em>, no menor.</li>
+    <li><strong>El apagado ordenado</strong> — readiness a 503, espera de propagación, drenado,
+    <code>keepAliveTimeout</code> a 65 s. Sin él, cada despliegue metería errores en el corpus que
+    no son fallos del sistema simulado. Con el corpus repoblándose desde cero y campañas encima, es
+    justo cuando más falta hace.</li>
+  </ul>
+</section>
+
+<section class="cierre" id="orden">
+  <h3>Orden de implementación</h3>
+  <p>Ordenado por lo que desbloquea, no por dificultad. Los cuatro primeros son los que acordaste
+  (A, B, C, D) y entre ellos hay una dependencia real.</p>
+  <div class="orden">
+    <div class="f"><span class="n">1</span><div class="t"><b>D — propagación.</b> Va primero
+      aunque no sea el más grande, porque es un <em>defecto activo</em>: mientras siga, el banco
+      produce gray failure accidental y contamina cualquier cosa que se capture. Y B y C dependen
+      de él para que rendirse tenga consecuencia.</div></div>
+    <div class="f"><span class="n">2</span><div class="t"><b>A — shedding</b> junto con el núcleo
+      de carga normal y <code>limits.cpu</code>. Es el que produce la línea base de error no nula, y
+      sin él <code>MAX_EN_VUELO</code> no se puede calibrar.</div></div>
+    <div class="f"><span class="n">3</span><div class="t"><b>C — deadline propio</b>, y con él
+      <b>B</b> pasa a plazo por arista. Los dos juntos cierran la atribución del error (R-4): decidir
+      dónde se registra el 5xx deja de ser una herencia y pasa a ser una declaración.</div></div>
+    <div class="f"><span class="n">4</span><div class="t"><b>Los 4xx del generador</b>. Media hora,
+      y activa una columna del esquema que lleva muerta desde el principio.</div></div>
+    <div class="f"><span class="n">5</span><div class="t"><b>E — residente de memoria</b>, que es
+      parte del núcleo de carga y no una pieza aparte.</div></div>
+    <div class="f"><span class="n">6</span><div class="t"><b>Calibrar</b>: barrido de tasa, codo,
+      <code>MAX_EN_VUELO</code> ajustado para que la tasa de error en el pico del ciclo caiga en la
+      banda de 0,5–2 %. Aquí se mide también el sesgo de la latencia en el valle y en el pico.</div></div>
+    <div class="f"><span class="n">7</span><div class="t"><b>F — el descriptor de campaña</b> (T-210)
+      y los primeros CRDs con su comprobación dirigida. Ya es Fase 4, no Fase 2.</div></div>
+    <div class="f"><span class="n">8</span><div class="t"><b>G — Byzantine y el endpoint de
+      administración.</b> Configuration drift sale casi gratis; Byzantine es el único que necesita
+      código de verdad.</div></div>
+  </div>
+  <p style="margin-top:26px">Del 1 al 6 es el trabajo que hay que terminar <strong>antes de
+  repoblar el corpus</strong>, porque todos cambian la forma de lo que se captura. El 7 y el 8 ya
+  son campaña y pueden venir después.</p>
+</section>
+
+</main>

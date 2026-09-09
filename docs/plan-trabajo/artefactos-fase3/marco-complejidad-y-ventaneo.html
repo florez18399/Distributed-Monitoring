@@ -1,0 +1,1015 @@
+<title>De topología a serie temporal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
+<style>
+:root{
+  --paper:#F2F5F4; --card:#FFFFFF; --card-2:#E9EFED;
+  --ink:#111917; --ink-2:#3A4946; --muted:#6C7B78;
+  --rule:#D9E1DE; --rule-2:#C1CDC9;
+  --medido:#0B6E5F; --medido-soft:#D7EAE5;
+  --declarado:#544896; --declarado-soft:#E2E0F2;
+  --aviso:#8A6008; --aviso-soft:#F4E9D1;
+  --bar:#0B6E5F; --bar-track:#DFE7E4;
+  --serif:"Spectral",Georgia,"Times New Roman",serif;
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0D1413; --card:#151D1B; --card-2:#1C2624;
+    --ink:#E7EEEC; --ink-2:#B2C1BD; --muted:#82938F;
+    --rule:#273331; --rule-2:#374542;
+    --medido:#54C4AC; --medido-soft:#12332D;
+    --declarado:#A296E0; --declarado-soft:#241F3D;
+    --aviso:#DBA83C; --aviso-soft:#382D11;
+    --bar:#3FAE97; --bar-track:#22302D;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0D1413; --card:#151D1B; --card-2:#1C2624;
+  --ink:#E7EEEC; --ink-2:#B2C1BD; --muted:#82938F;
+  --rule:#273331; --rule-2:#374542;
+  --medido:#54C4AC; --medido-soft:#12332D;
+  --declarado:#A296E0; --declarado-soft:#241F3D;
+  --aviso:#DBA83C; --aviso-soft:#382D11;
+  --bar:#3FAE97; --bar-track:#22302D;
+}
+
+*{box-sizing:border-box}
+body{
+  background:var(--paper); color:var(--ink);
+  font-family:var(--sans); font-size:16.5px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 30px}
+.col{max-width:69ch}
+
+/* --- cabecera fija --- */
+header.top{
+  position:sticky; top:0; z-index:20;
+  background:color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--rule);
+}
+.top .wrap{display:flex;align-items:baseline;gap:20px;
+  padding-top:11px;padding-bottom:11px;flex-wrap:wrap}
+.top .marca{font-family:var(--mono);font-size:12px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.top nav{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+.top nav a{font-family:var(--mono);font-size:12px;letter-spacing:.05em;
+  color:var(--ink-2);text-decoration:none;border-bottom:1px solid transparent;
+  padding-bottom:2px}
+.top nav a:hover{color:var(--medido);border-bottom-color:var(--medido)}
+.top nav a:focus-visible{outline:2px solid var(--medido);outline-offset:3px;border-radius:2px}
+
+/* --- portada --- */
+.portada{padding:64px 0 40px;border-bottom:1px solid var(--rule)}
+.portada .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.11em;
+  text-transform:uppercase;color:var(--medido);margin:0 0 18px}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(38px,6vw,60px);
+  line-height:1.04;letter-spacing:-.018em;margin:0 0 22px;text-wrap:balance;max-width:15ch}
+.bajada{font-size:19px;line-height:1.58;color:var(--ink-2);max-width:62ch;margin:0}
+.meta{display:flex;gap:26px;flex-wrap:wrap;margin-top:34px;
+  font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.meta b{color:var(--ink-2);font-weight:500}
+
+/* --- secciones --- */
+section{padding:52px 0;border-bottom:1px solid var(--rule)}
+.parte-abre{padding:56px 0 10px;border-bottom:none}
+.parte-num{font-family:var(--mono);font-size:12px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--declarado)}
+.parte-abre h2{font-family:var(--serif);font-weight:600;
+  font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.015em;
+  margin:10px 0 14px;text-wrap:balance;max-width:20ch}
+.parte-abre p{margin:0;color:var(--ink-2);max-width:64ch}
+
+h3{font-family:var(--serif);font-weight:600;font-size:26px;line-height:1.22;
+  letter-spacing:-.01em;margin:0 0 6px;text-wrap:balance;max-width:26ch}
+.sec-id{font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  color:var(--medido);display:block;margin-bottom:9px}
+h4{font-family:var(--sans);font-weight:600;font-size:16px;margin:30px 0 8px;
+  color:var(--ink);letter-spacing:.002em}
+p{margin:0 0 15px}
+section p{max-width:69ch}
+ul,ol{max-width:66ch;padding-left:20px;margin:0 0 15px}
+li{margin-bottom:7px}
+strong{font-weight:600}
+code,.m{font-family:var(--mono);font-size:.88em;
+  background:var(--card-2);padding:1px 5px;border-radius:3px}
+a{color:var(--medido)}
+
+/* --- marcas semánticas --- */
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;
+  text-transform:uppercase;padding:2px 7px;border-radius:3px;white-space:nowrap;
+  font-weight:500;display:inline-block;vertical-align:middle}
+.tag.med{background:var(--medido-soft);color:var(--medido)}
+.tag.dec{background:var(--declarado-soft);color:var(--declarado)}
+.tag.avi{background:var(--aviso-soft);color:var(--aviso)}
+
+/* --- panel de derivación --- */
+.deriv{background:var(--card);border:1px solid var(--rule);border-left:3px solid var(--declarado);
+  border-radius:2px;padding:22px 24px;margin:26px 0;overflow-x:auto}
+.deriv .titulo{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--declarado);margin-bottom:14px}
+.deriv pre{font-family:var(--mono);font-size:13.5px;line-height:1.75;margin:0;
+  color:var(--ink-2);white-space:pre}
+.deriv pre b{color:var(--ink);font-weight:500}
+.deriv .nota{font-size:14px;color:var(--muted);margin:14px 0 0;max-width:64ch}
+
+/* --- veredicto: predicho vs medido --- */
+.veredicto{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:1px;background:var(--rule);border:1px solid var(--rule);margin:26px 0;border-radius:2px;overflow:hidden}
+.veredicto div{background:var(--card);padding:17px 19px}
+.veredicto .k{font-family:var(--mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+.veredicto .v{font-family:var(--mono);font-size:25px;font-weight:500;
+  font-variant-numeric:tabular-nums;line-height:1.1}
+.veredicto .v.dec{color:var(--declarado)}
+.veredicto .v.med{color:var(--medido)}
+.veredicto .s{font-size:13px;color:var(--muted);margin-top:5px}
+
+/* --- tablas --- */
+.tabla{margin:26px 0;overflow-x:auto;border:1px solid var(--rule);border-radius:2px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:520px}
+th{font-family:var(--mono);font-size:11px;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--muted);font-weight:500;text-align:left;padding:12px 14px;
+  border-bottom:1px solid var(--rule-2);vertical-align:bottom;white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--rule);vertical-align:baseline}
+tbody tr:last-child td{border-bottom:none}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;
+  white-space:nowrap}
+td.serv{font-family:var(--mono);font-size:13px;white-space:nowrap}
+tr.grupo td{background:var(--card-2);font-family:var(--mono);font-size:11px;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);padding:8px 14px}
+caption{caption-side:bottom;text-align:left;font-size:13.5px;color:var(--muted);
+  padding:13px 14px;border-top:1px solid var(--rule);max-width:none}
+.dif{color:var(--medido);font-weight:500}
+.dif.neg{color:var(--aviso)}
+
+/* --- barra en tabla --- */
+.meter{display:flex;align-items:center;gap:9px;min-width:150px}
+.meter .track{flex:1;height:7px;background:var(--bar-track);border-radius:4px;overflow:hidden}
+.meter .fill{height:100%;background:var(--bar);border-radius:4px}
+.meter .pct{font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;
+  color:var(--ink-2);width:38px;text-align:right}
+
+/* --- figuras --- */
+figure{margin:32px 0}
+figure .lienzo{background:var(--card);border:1px solid var(--rule);border-radius:2px;
+  padding:22px 20px;overflow-x:auto}
+figure svg{display:block;max-width:100%;height:auto;margin:0 auto;color:var(--ink-2)}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:12px;max-width:66ch;line-height:1.55}
+figcaption b{color:var(--ink-2);font-weight:500}
+
+/* --- nota al margen --- */
+.aparte{border-left:3px solid var(--aviso);background:var(--aviso-soft);
+  padding:16px 20px;margin:26px 0;border-radius:0 2px 2px 0;max-width:72ch}
+.aparte .titulo{font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--aviso);margin-bottom:8px}
+.aparte p{margin:0;font-size:15px;color:var(--ink-2)}
+.aparte p + p{margin-top:11px}
+
+/* --- respuesta --- */
+.rta{border:1px solid var(--medido);border-radius:2px;padding:20px 22px;margin:30px 0;
+  background:var(--medido-soft)}
+.rta .titulo{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--medido);margin-bottom:9px}
+.rta p{margin:0;color:var(--ink);max-width:66ch}
+.rta p + p{margin-top:11px}
+.rta strong{color:var(--ink)}
+
+/* --- cierre --- */
+.cierre{padding:52px 0 74px;border-bottom:none}
+.consec{display:grid;gap:1px;background:var(--rule);border:1px solid var(--rule);
+  border-radius:2px;overflow:hidden;margin-top:26px}
+.consec .fila{background:var(--card);padding:16px 20px;display:grid;
+  grid-template-columns:74px 1fr;gap:18px;align-items:start}
+.consec .q{font-family:var(--mono);font-size:13px;color:var(--declarado);font-weight:500}
+.consec .t{font-size:15px;color:var(--ink-2);max-width:64ch}
+.consec .t b{color:var(--ink);font-weight:600}
+
+@media (max-width:640px){
+  body{font-size:16px}
+  .wrap{padding:0 20px}
+  .portada{padding:44px 0 32px}
+  section{padding:40px 0}
+  .consec .fila{grid-template-columns:1fr;gap:6px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <span class="marca">Banco experimental · doc 13</span>
+    <nav>
+      <a href="#parte1">I · Arquitectura</a>
+      <a href="#parte2">II · Ventana</a>
+      <a href="#cierre">Consecuencias</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<div class="portada">
+  <p class="eyebrow">Marco conceptual · Fases 3 y 5</p>
+  <h1>De topología a serie temporal</h1>
+  <p class="bajada">Cinco de las doce preguntas abiertas no se podían responder sin entender antes dos
+  máquinas del banco: la que convierte una arquitectura en un número, y la que convierte
+  un millón de trazas en una serie que un modelo pueda leer. Este documento las abre y las
+  contrasta contra lo que el banco está midiendo ahora mismo.</p>
+  <div class="meta">
+    <span><b>Responde a</b> A2 · B2 · B3 · D1 · D2</span>
+    <span><b>Corpus</b> 3 221 118 filas · 461 h</span>
+    <span><b>Versión del plan</b> 0.13.0</span>
+  </div>
+</div>
+
+<div class="parte-abre" id="parte1">
+  <p class="parte-num">Parte I</p>
+  <h2>La arquitectura como número</h2>
+  <p>La tesis dice que compara arquitecturas de complejidad creciente. Para que eso sea un eje
+  experimental y no una etiqueta hace falta algo que ordene A, B y C y diga cuánto se separan.
+  Eso es el vector de complejidad. Esta parte lo abre, separa lo que hoy está mezclado dentro de
+  <code>capacidad.py</code>, y demuestra que la métrica que faltaba —<em>saltos por
+  transacción</em>— sí se puede declarar sin desplegar nada.</p>
+</div>
+
+<section>
+  <span class="sec-id">I.1</span>
+  <h3>Qué es un vector de complejidad y por qué no es un número</h3>
+  <p>Una variable experimental necesita dos cosas: un <strong>orden</strong> (A es menos compleja
+  que B) y una <strong>distancia</strong> (cuánto menos). «Compleja» a secas no da ninguna de las
+  dos. El vector las da midiendo el grafo de dependencias <span class="m">G = (V, E)</span> que el
+  manifiesto ya declara: los nodos son los servicios, las aristas las relaciones de llamada.</p>
+  <p>La tentación es colapsarlo a un escalar para poder ponerlo en el eje X de una gráfica. El plan
+  lo prohíbe explícitamente (Fase 3 §3.1) y el despliegue de B acaba de dar la razón empírica:</p>
+  <div class="tabla">
+    <table>
+      <caption>Vector de complejidad de §3.1 sobre los manifiestos actuales, calculado por
+      <code>capacidad.py</code>. Las dos últimas filas son la propuesta de §I.5.</caption>
+      <thead><tr>
+        <th>Componente</th><th>Qué mide</th>
+        <th class="n">arq-a</th><th class="n">arq-b</th><th>Origen</th>
+      </tr></thead>
+      <tbody>
+        <tr><td class="serv">|V|</td><td>nodos del grafo</td><td class="n">5</td><td class="n">6</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">|E|</td><td>aristas declaradas</td><td class="n">3</td><td class="n">6</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">profundidad</td><td>camino más largo</td><td class="n dif">4</td><td class="n">3</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">fan-out máx</td><td>grado de salida mayor</td><td class="n">1</td><td class="n dif">2</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">fan-in máx</td><td>grado de entrada mayor</td><td class="n">1</td><td class="n dif">2</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">cíclico</td><td>hay llamadas circulares</td><td class="n">no</td><td class="n">no</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">tipos de nodo</td><td>heterogeneidad de componente</td><td class="n">2</td><td class="n dif">3</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">tipos de arista</td><td>heterogeneidad de coordinación</td><td class="n">1</td><td class="n dif">2</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">prop_stateful</td><td>fracción de nodos con estado</td><td class="n">0,00</td><td class="n dif">0,17</td><td><span class="tag dec">declarado</span></td></tr>
+        <tr><td class="serv">saltos esperados</td><td>filas de traza por transacción</td><td class="n">1,609</td><td class="n dif">3,803</td><td><span class="tag dec">declarado</span> <span class="tag avi">propuesto</span></td></tr>
+        <tr><td class="serv">saltos medidos</td><td>lo mismo, sobre el corpus</td><td class="n">1,608</td><td class="n dif">3,801</td><td><span class="tag med">medido</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><strong>B es más compleja que A en siete componentes y menos en uno.</strong> Es más ancha
+  (fan-out y fan-in de 2), más heterogénea (tiene un <code>cache</code> y una arista
+  <code>shared-state</code>) y mueve 2,4 veces más saltos por transacción — pero es
+  <em>más plana</em>: su camino más largo es 3 y el de A es 4. Cualquier escalar que combine estas
+  columnas tiene que decidir en silencio si la profundidad pesa más que la anchura, y esa decisión
+  no la respalda ninguna literatura. Por eso el vector se reporta entero y Fase 7 grafica contra
+  cada componente por separado.</p>
+</section>
+
+<section>
+  <span class="sec-id">I.2 · responde B2</span>
+  <h3>Las dos máquinas que hoy viven en un solo script</h3>
+  <p><code>capacidad.py</code> hace dos cosas que no tienen nada que ver entre sí más allá de leer
+  el mismo fichero. Confundirlas es lo que vuelve opaco el script.</p>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 660 220" role="img" aria-label="Un mismo manifiesto alimenta dos cálculos independientes: el modelo de presupuesto, que responde cuántas arquitecturas caben en el host, y el vector de complejidad, que es la variable independiente de la Fase 7.">
+        <defs>
+          <marker id="f2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+          </marker>
+        </defs>
+        <rect x="8" y="80" width="128" height="58" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="72" y="104" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12.5" fill="currentColor">arq-b.json</text>
+        <text x="72" y="121" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="currentColor" opacity=".68">manifiesto</text>
+
+        <path d="M136,100 L206,58" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#f2a)"/>
+        <path d="M136,118 L206,160" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#f2a)"/>
+
+        <rect x="212" y="26" width="176" height="62" rx="2" fill="var(--medido-soft)" stroke="var(--medido)" stroke-width="1.4"/>
+        <text x="300" y="50" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="var(--medido)">modelo de presupuesto</text>
+        <text x="300" y="68" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--medido)">piso + Σ(ingesta + malla)</text>
+
+        <rect x="212" y="130" width="176" height="62" rx="2" fill="var(--declarado-soft)" stroke="var(--declarado)" stroke-width="1.4"/>
+        <text x="300" y="154" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" font-weight="600" fill="var(--declarado)">vector de complejidad</text>
+        <text x="300" y="172" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--declarado)">|V| |E| prof fan-in …</text>
+
+        <path d="M388,57 L446,57" stroke="var(--medido)" stroke-width="1.4" fill="none" marker-end="url(#f2a)" color="var(--medido)"/>
+        <path d="M388,161 L446,161" stroke="var(--declarado)" stroke-width="1.4" fill="none" marker-end="url(#f2a)" color="var(--declarado)"/>
+
+        <text x="452" y="46" font-family="IBM Plex Sans, sans-serif" font-size="12" fill="currentColor">¿cuántas arquitecturas</text>
+        <text x="452" y="62" font-family="IBM Plex Sans, sans-serif" font-size="12" fill="currentColor">caben en el host?</text>
+        <text x="452" y="78" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".65">decisión de operación</text>
+
+        <text x="452" y="150" font-family="IBM Plex Sans, sans-serif" font-size="12" fill="currentColor">variable independiente</text>
+        <text x="452" y="166" font-family="IBM Plex Sans, sans-serif" font-size="12" fill="currentColor">del eje 3.1 de Fase 7</text>
+        <text x="452" y="182" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".65">insumo del experimento</text>
+      </svg>
+    </div>
+    <figcaption><b>Un insumo, dos salidas que no se tocan.</b> El presupuesto usa el <em>tipo</em> de
+    cada nodo para sumar memoria; el vector usa la <em>forma</em> del grafo. Comparten el fichero de
+    entrada y nada más. Están en el mismo script por comodidad de 2026-08-23, no por diseño — y esa
+    es exactamente la separación que T-018 tiene que hacer al emitir el vector como artefacto.</figcaption>
+  </figure>
+
+  <h4>Máquina 1 — el presupuesto</h4>
+  <p>Responde <em>«¿cabe?»</em>. Su idea central es que preguntar «cuánta RAM consume el banco» no
+  tiene sentido si la topología es variable: hay que separar lo que existe una vez de lo que se
+  replica. De ahí el modelo de tres términos:</p>
+  <div class="deriv">
+    <div class="titulo">modelo de capacidad · Fase 3 §3.4.1</div>
+<pre><b>COSTO = PISO_GLOBAL + Σᵢ ( INFRA_POR_ZONA + COSTO_ARQUITECTURA(i) )</b>
+
+PISO_GLOBAL          ClickHouse, Grafana, redis global, gateway,      896 Mi
+                     generador de trafico — una sola vez
+INFRA_POR_ZONA       el broker Kafka propio de cada arquitectura      656 Mi  x N
+                     (+ consumer-test solo en la primera, recorte D)  128 Mi
+COSTO_ARQUITECTURA   suma del costo unitario de cada nodo del         544 Mi  (arq-a)
+                     manifiesto, segun su `kind`                      576 Mi  (arq-b)</pre>
+    <p class="nota">Con A y B desplegadas: 896 + (784 + 544) + (656 + 576) = 3 456 Mi de los
+    11 956 Mi disponibles. Margen: 8 500 Mi.</p>
+  </div>
+  <p>El valor de separar los términos es que hace visible el hallazgo incómodo: <strong>el broker
+  de una arquitectura cuesta más que la arquitectura entera</strong>. 656 Mi de ingesta contra
+  576 Mi de malla en B. El sujeto experimental es la parte barata. Ese es el número que decide si
+  el hito H6 (tres arquitecturas a la vez) cabe, y es el argumento entero de T-708 y de la
+  pregunta F2.</p>
+
+  <h4>Máquina 2 — el vector</h4>
+  <p>Responde <em>«¿cuán compleja?»</em>. No consume memoria ni conoce el host: recorre el grafo y
+  emite las nueve componentes de §I.1. Hoy las imprime por consola y las tira. La pregunta B2 pide
+  guardarlas, y la respuesta es que sí, en <span class="m">banco.arquitecturas</span>, por la misma
+  razón que se decidió con <span class="m">banco.series</span>: un fichero suelto por despliegue
+  reintroduce a mano el problema de reproducibilidad que la base de datos ya resuelve. Además GDN
+  necesita el grafo como <em>entrada del modelo</em>, no como configuración de despliegue.</p>
+
+  <div class="rta">
+    <div class="titulo">Lo que B2 implica en concreto</div>
+    <p>T-018 no es «guardar la salida de <code>capacidad.py</code>». Es <strong>extraer la máquina 2
+    a su propio módulo</strong>, que reciba el manifiesto y emita el vector, y que
+    <code>capacidad.py</code> lo importe en vez de contenerlo. La tabla
+    <span class="m">banco.arquitecturas</span> guarda <span class="m">(id, manifiesto, vector,
+    saltos_esperados, desplegado_en)</span> — el manifiesto completo, no solo el vector, para que un
+    resultado de Fase 7 se pueda reconstruir desde la base de datos sin depender del árbol de
+    ficheros.</p>
+  </div>
+</section>
+
+<section>
+  <span class="sec-id">I.3 · responde B3</span>
+  <h3>Qué se está prometiendo cuando el modelo dice «128 Mi»</h3>
+  <p>Un «costo unitario por tipo de nodo» suena a una medición y no lo es del todo. Detrás hay tres
+  números distintos que se confunden con facilidad, y solo uno de ellos es el que
+  <code>capacidad.py</code> suma.</p>
+  <div class="tabla">
+    <table>
+      <caption>Los tres números. El presupuesto suma <code>requests</code>, y por eso una medición
+      de RSS en reposo no lo puede sustituir directamente.</caption>
+      <thead><tr><th>Número</th><th>Quién lo usa</th><th>Qué pasa si se queda corto</th></tr></thead>
+      <tbody>
+        <tr><td class="serv">requests</td><td>el planificador de Kubernetes, al decidir dónde cabe el pod</td><td>el nodo se sobrevende: se programan más pods de los que caben y el kernel arbitra bajo presión</td></tr>
+        <tr><td class="serv">limits</td><td>el cgroup del kernel, como techo duro</td><td>OOMKill, o —peor— presión de memoria continua sin muerte, que es invisible en el conteo de reinicios</td></tr>
+        <tr><td class="serv">RSS observado</td><td>nadie; es el resultado, no la entrada</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>La medición en reposo dice esto hoy:</p>
+  <div class="tabla">
+    <table>
+      <caption>Costo declarado en <code>capacidad.py</code> contra <code>kubectl top</code> con A y
+      B desplegadas bajo tráfico nominal. Un <code>stateless-service</code> son tres contenedores:
+      núcleo Node + sidecar Envoy + sidecar Fluent Bit.</caption>
+      <thead><tr>
+        <th>Tipo de nodo</th><th class="n">declarado</th><th class="n">en reposo</th>
+        <th class="n">ratio</th><th>estado en el modelo</th>
+      </tr></thead>
+      <tbody>
+        <tr><td class="serv">stateless-service</td><td class="n">128 Mi</td><td class="n">50–63 Mi</td><td class="n">0,4–0,5×</td><td><span class="tag med">medido</span></td></tr>
+        <tr><td class="serv">gateway</td><td class="n">32 Mi</td><td class="n">2–3 Mi</td><td class="n">0,1×</td><td><span class="tag med">medido</span></td></tr>
+        <tr><td class="serv">cache</td><td class="n">32 Mi</td><td class="n">4 Mi</td><td class="n">0,1×</td><td><span class="tag avi">proyectado</span></td></tr>
+        <tr><td class="serv">queue (Kafka)</td><td class="n">656 Mi</td><td class="n">643–647 Mi</td><td class="n">0,98×</td><td><span class="tag avi">proyectado</span></td></tr>
+        <tr><td class="serv">stateful-service</td><td class="n">192 Mi</td><td class="n">—</td><td class="n">—</td><td><span class="tag avi">sin desplegar</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>La lectura ingenua de esa tabla es «sobra memoria en todas partes, recortar». <strong>Es la
+  lectura equivocada, y este banco ya pagó por ella.</strong></p>
+
+  <div class="aparte">
+    <div class="titulo">El contraejemplo — T-031, 2026-08-25</div>
+    <p>Grafana tenía <code>limits.memory</code> = 224 Mi contra un conjunto de trabajo real de
+    374 Mi. No murió por OOM: la JVM entró en recolección de basura continua y el pod pasó a
+    consumir <strong>2 219 milicores</strong> — 1,7 núcleos del host quemados en GC. Al subir el
+    límite, el consumo cayó a <strong>6m</strong>. Un factor de 370 en CPU, invisible en el conteo de
+    reinicios y perfectamente capaz de contaminar cualquier medición de latencia del banco.</p>
+    <p>La consecuencia metodológica: un límite mal puesto no falla ruidosamente, <em>degrada</em>.
+    Y una degradación del host es indistinguible de un fallo inyectado, que es justo lo que Fase 4
+    necesita poder distinguir.</p>
+  </div>
+
+  <h4>Por qué el <code>cache</code> es el mejor ejemplo de todos</h4>
+  <p>El nodo <code>catalogo-cache</code> lleva cinco días corriendo. Su medición:</p>
+  <div class="veredicto">
+    <div><div class="k">claves almacenadas</div><div class="v med">1</div><div class="s">el contador <span class="m">inventario</span>, hoy en 287 336</div></div>
+    <div><div class="k">memoria lógica</div><div class="v med">1,04 MB</div><div class="s">lo que Redis dice que usa</div></div>
+    <div><div class="k">techo declarado</div><div class="v dec">24 MB</div><div class="s"><span class="m">maxmemory</span> en el manifiesto</div></div>
+    <div><div class="k">request del modelo</div><div class="v dec">32 Mi</div><div class="s">proyección sin medir</div></div>
+  </div>
+  <p>Medir esto en reposo y concluir «el <code>cache</code> cuesta 4 Mi, bajemos su request a 8»
+  sería un error de una clase peor que estar sobredimensionado. <strong>Ese nodo no está haciendo de
+  cache: está haciendo de contador.</strong> Guarda una clave porque las dos aristas
+  <code>shared-state</code> declaradas hacen <code>incr</code> y <code>get</code> sobre la misma. El
+  día que Fase 4 lo use como blanco de <em>noisy neighbor</em> —que es la razón declarada de que
+  exista— tendrá que llenarse hasta su <code>maxmemory</code>, y entonces 24 MB de datos más el
+  overhead del proceso están <em>por encima</em> de los 32 Mi proyectados, no por debajo.</p>
+  <p>Es decir: la proyección de 32 Mi no es conservadora. Es probablemente <strong>insuficiente</strong>,
+  y la medición en reposo lo habría ocultado en vez de revelarlo.</p>
+
+  <div class="rta">
+    <div class="titulo">Lo que B3 implica en concreto — el protocolo de T-027</div>
+    <p>Un costo unitario no es «lo que el pod usa». Es <strong>el pico del conjunto de trabajo bajo
+    la carga más exigente que el nodo va a ver en el experimento, más un margen</strong>. Para cada
+    tipo de nodo eso significa tres pasos, en este orden:</p>
+    <p><strong>1.</strong> Poner al nodo en su régimen de trabajo real — para el <code>cache</code>,
+    llenarlo hasta <code>maxmemory</code>; para el <code>queue</code>, con la retención declarada y
+    los consumidores reales; para un <code>stateless-service</code>, bajo la tasa de la campaña, no
+    la nominal. <strong>2.</strong> Medir el pico, no la media, durante una ventana que incluya al
+    menos una campaña de fallos. <strong>3.</strong> Declarar el margen por separado y con su razón,
+    como se hizo con Chaos Mesh: se midieron 75 Mi en reposo y se reservaron 128, porque la medida
+    era en reposo y durante una inyección el demonio hace trabajo real.</p>
+    <p>Lo que <em>no</em> vale es el atajo que este documento acaba de descartar: medir en reposo y
+    ajustar el request a lo medido. Eso es el defecto de T-031 escrito a propósito.</p>
+  </div>
+</section>
+
+<section>
+  <span class="sec-id">I.4 · responde A2</span>
+  <h3>Saltos por transacción: la métrica que sí se puede declarar</h3>
+  <p>La pregunta A2 era si <em>saltos por transacción</em> entra en el vector como métrica declarada
+  o como métrica medida. La duda era razonable: la fórmula obvia —multiplicar las probabilidades
+  a lo largo de cada camino— daba <strong>1,76</strong> para A contra <strong>1,608</strong>
+  medidos, un 9 % de desfase que parecía imposible de predecir sin desplegar.</p>
+  <p>No lo es. El desfase entero se explica con dos cosas que también están declaradas.</p>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 700 396" role="img" aria-label="Las dos arquitecturas desplegadas. Cada arista lleva su probabilidad declarada en el manifiesto y la probabilidad realmente observada en el corpus; cada nodo lleva su escenario y su factor de supervivencia. La arista de estado compartido de la arquitectura B se dibuja discontinua porque no deja traza.">
+        <defs>
+          <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+          </marker>
+          <marker id="fv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--declarado)"/>
+          </marker>
+        </defs>
+
+        <text x="0" y="13" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.1" fill="currentColor" opacity=".62">ARQUITECTURA A — CADENA LINEAL</text>
+
+        <rect x="0" y="44" width="44" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/>
+        <text x="22" y="66" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".7">gw</text>
+
+        <rect x="84" y="44" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="136" y="60" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">catalog-api</text>
+        <text x="136" y="73" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">NORMAL · s 0,95</text>
+
+        <rect x="228" y="44" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="280" y="60" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">orders-api</text>
+        <text x="280" y="73" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">DEGRADED · s 0,95</text>
+
+        <rect x="372" y="44" width="104" height="36" rx="2" fill="var(--aviso-soft)" stroke="var(--aviso)" stroke-width="1.6"/>
+        <text x="424" y="60" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--aviso)">payments-api</text>
+        <text x="424" y="73" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--aviso)">CHAOS · s 0,50</text>
+
+        <rect x="516" y="44" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="568" y="60" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">auth-api</text>
+        <text x="568" y="73" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">BURSTY · s 0,95</text>
+
+        <line x1="44" y1="62" x2="80" y2="62" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)" opacity=".55"/>
+        <line x1="188" y1="62" x2="224" y2="62" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <line x1="332" y1="62" x2="368" y2="62" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <line x1="476" y1="62" x2="512" y2="62" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <text x="206" y="35" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">0,40 → 0,379</text>
+        <text x="350" y="35" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">0,50 → 0,475</text>
+        <text x="494" y="35" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--aviso)">0,80 → 0,401</text>
+
+        <line x1="0" y1="112" x2="700" y2="112" stroke="currentColor" stroke-width="1" opacity=".16"/>
+        <text x="0" y="144" font-family="IBM Plex Mono, monospace" font-size="10.5" letter-spacing="1.1" fill="currentColor" opacity=".62">ARQUITECTURA B — DAG CON FAN-OUT/FAN-IN Y ESTADO COMPARTIDO</text>
+
+        <rect x="0" y="228" width="44" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/>
+        <text x="22" y="250" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor" opacity=".7">gw</text>
+
+        <rect x="96" y="228" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="148" y="244" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">edge-api</text>
+        <text x="148" y="257" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">NORMAL · s 0,95</text>
+
+        <rect x="280" y="176" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="332" y="192" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">inventory-api</text>
+        <text x="332" y="205" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">NORMAL · s 0,95</text>
+
+        <rect x="280" y="280" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="332" y="296" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">pricing-api</text>
+        <text x="332" y="309" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">DEGRADED · s 0,95</text>
+
+        <rect x="464" y="228" width="104" height="36" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+        <text x="516" y="244" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">ledger-api</text>
+        <text x="516" y="257" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9" fill="currentColor" opacity=".62">NORMAL · s 0,95</text>
+
+        <rect x="280" y="352" width="104" height="30" rx="2" fill="var(--declarado-soft)" stroke="var(--declarado)" stroke-width="1.4"/>
+        <text x="332" y="366" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--declarado)">catalogo-cache</text>
+        <text x="332" y="377" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="8.5" fill="var(--declarado)">kind cache · 24 MB</text>
+
+        <line x1="44" y1="246" x2="92" y2="246" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)" opacity=".55"/>
+        <line x1="200" y1="238" x2="276" y2="201" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <line x1="200" y1="254" x2="276" y2="291" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <line x1="384" y1="201" x2="460" y2="238" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <line x1="384" y1="291" x2="460" y2="254" stroke="currentColor" stroke-width="1.4" marker-end="url(#fa)"/>
+        <text x="238" y="208" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">1,00 → 0,950</text>
+        <text x="238" y="290" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">1,00 → 0,950</text>
+        <text x="424" y="208" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">0,60 → 0,571</text>
+        <text x="424" y="290" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="currentColor">0,40 → 0,379</text>
+
+        <polyline points="300,212 258,250 258,368 274,368" fill="none" stroke="var(--declarado)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#fv)"/>
+        <line x1="332" y1="316" x2="332" y2="348" stroke="var(--declarado)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#fv)"/>
+        <text x="252" y="236" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--declarado)">incr · get</text>
+        <text x="340" y="336" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--declarado)">get</text>
+
+        <line x1="470" y1="352" x2="500" y2="352" stroke="currentColor" stroke-width="1.4"/>
+        <text x="508" y="356" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="currentColor" opacity=".72">sync-http — deja fila de traza</text>
+        <line x1="470" y1="374" x2="500" y2="374" stroke="var(--declarado)" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <text x="508" y="378" font-family="IBM Plex Sans, sans-serif" font-size="10.5" fill="var(--declarado)">shared-state — no deja fila</text>
+      </svg>
+    </div>
+    <figcaption><b>Cada arista lleva su probabilidad declarada y la realmente observada.</b> Las
+    realizadas son sistemáticamente menores, y en <code>payments-api</code> —el único nodo
+    <code>CHAOS</code>— la caída es a la mitad exacta. Ese es el mecanismo: un nodo que responde 5xx
+    nunca llega a llamar aguas abajo, y su tasa de error es función del escenario, que está
+    declarado.</figcaption>
+  </figure>
+
+  <h4>Las dos correcciones</h4>
+  <p><strong>Primera: el tráfico no entra siempre por la cabeza.</strong> El bloque
+  <code>trafico</code> del manifiesto reparte los estados de persona entre nodos de entrada
+  distintos. En A, el 91,5 % de las transacciones entra por <code>catalog-api</code>, pero un 4,5 %
+  entra directamente por <code>orders-api</code> y un 4,0 % por <code>auth-api</code> — y una
+  transacción que entra por el último eslabón vale exactamente 1 salto. En B todas entran por
+  <code>edge-api</code>, así que esta corrección no aplica.</p>
+  <p><strong>Segunda: un nodo que falla no propaga.</strong> El middleware de comportamiento decide
+  el 5xx <em>antes</em> de llamar aguas abajo. Por tanto la probabilidad efectiva de una arista no es
+  la declarada <span class="m">p</span> sino <span class="m">s(origen) · p</span>, donde
+  <span class="m">s</span> es la supervivencia del nodo origen — y la supervivencia es función del
+  escenario declarado: <span class="m">0,95</span> para <code>NORMAL</code>,
+  <code>DEGRADED</code> y <code>BURSTY</code>; <span class="m">0,50</span> para
+  <code>CHAOS</code>.</p>
+
+  <div class="deriv">
+    <div class="titulo">saltos esperados · derivable del manifiesto, sin desplegar</div>
+<pre>filas(v)  =  1  +  Σ   s(v) · p(v→w) · filas(w)          <span style="opacity:.6">recursion sobre el DAG</span>
+                  w∈hijos(v)
+
+<b>E[saltos/tx]  =  Σ  entrada(v) · filas(v)</b>
+
+<span style="opacity:.6">arq-a, con la mezcla de entrada declarada en `trafico`:</span>
+  filas(auth)      = 1
+  filas(payments)  = 1 + 0,50·0,80·1        = 1,400
+  filas(orders)    = 1 + 0,95·0,50·1,400    = 1,665
+  filas(catalog)   = 1 + 0,95·0,40·1,665    = 1,633
+  <b>E = 0,915·1,633 + 0,045·1,665 + 0,040·1  = 1,609</b>
+
+<span style="opacity:.6">arq-b, entrada unica por edge-api:</span>
+  filas(ledger)    = 1
+  filas(inventory) = 1 + 0,95·0,60·1        = 1,570
+  filas(pricing)   = 1 + 0,95·0,40·1        = 1,380
+  <b>E = 1 + 0,95·1,00·1,570 + 0,95·1,00·1,380  = 3,803</b></pre>
+  </div>
+
+  <div class="veredicto">
+    <div><div class="k">arq-a · predicho</div><div class="v dec">1,609</div><div class="s">del manifiesto</div></div>
+    <div><div class="k">arq-a · medido</div><div class="v med">1,608</div><div class="s">2 014 129 filas</div></div>
+    <div><div class="k">arq-b · predicho</div><div class="v dec">3,803</div><div class="s">del manifiesto</div></div>
+    <div><div class="k">arq-b · medido</div><div class="v med">3,801</div><div class="s">1 206 989 filas</div></div>
+  </div>
+  <p>El error es de <strong>0,06 %</strong> en A y <strong>0,04 %</strong> en B. Y no es que dos
+  totales cuadren por compensación: arista por arista, la probabilidad predicha y la realizada
+  coinciden dentro del 0,4 % en las siete aristas de las dos arquitecturas.</p>
+
+  <div class="tabla">
+    <table>
+      <caption>Probabilidad realizada = hijos observados / padres observados, sobre el corpus
+      completo. La columna <em>predicha</em> sale del manifiesto: <span class="m">s(origen) ·
+      p</span>.</caption>
+      <thead><tr><th>Arista</th><th class="n">declarada</th><th class="n">predicha</th><th class="n">realizada</th><th class="n">error</th></tr></thead>
+      <tbody>
+        <tr class="grupo"><td colspan="5">arq-a</td></tr>
+        <tr><td class="serv">catalog → orders</td><td class="n">0,40</td><td class="n">0,3800</td><td class="n">0,3794</td><td class="n dif">−0,15 %</td></tr>
+        <tr><td class="serv">orders → payments</td><td class="n">0,50</td><td class="n">0,4750</td><td class="n">0,4755</td><td class="n dif">+0,10 %</td></tr>
+        <tr><td class="serv">payments → auth</td><td class="n">0,80</td><td class="n">0,4000</td><td class="n">0,4005</td><td class="n dif">+0,13 %</td></tr>
+        <tr class="grupo"><td colspan="5">arq-b</td></tr>
+        <tr><td class="serv">edge → inventory</td><td class="n">1,00</td><td class="n">0,9500</td><td class="n">0,9496</td><td class="n dif">−0,04 %</td></tr>
+        <tr><td class="serv">edge → pricing</td><td class="n">1,00</td><td class="n">0,9500</td><td class="n">0,9496</td><td class="n dif">−0,04 %</td></tr>
+        <tr><td class="serv">inventory → ledger</td><td class="n">0,60</td><td class="n">0,5700</td><td class="n">0,5710</td><td class="n dif">+0,17 %</td></tr>
+        <tr><td class="serv">pricing → ledger</td><td class="n">0,40</td><td class="n">0,3800</td><td class="n">0,3788</td><td class="n dif">−0,32 %</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="aparte">
+    <div class="titulo">La condición que hace falta para que esto sea reproducible</div>
+    <p>La mezcla de entrada (0,915 / 0,045 / 0,040) <strong>no está hoy en el manifiesto</strong>.
+    Sale de <code>PERSONA_MIX</code> y de las matrices de transición del generador de tráfico, que
+    son constantes de Python. Es decir: <span class="m">saltos_esperados</span> es una propiedad de
+    <em>la arquitectura bajo un perfil de tráfico</em>, no de la arquitectura sola.</p>
+    <p>O se fija el perfil como artefacto versionado junto al manifiesto, o la métrica no es
+    comparable entre corridas. Es una tarea pequeña —exportar las matrices a un JSON y que
+    <code>capacidad.py</code> lo lea— pero es obligatoria antes de que el número entre en un
+    resultado de Fase 7.</p>
+  </div>
+
+  <div class="rta">
+    <div class="titulo">Lo que A2 implica en concreto</div>
+    <p><strong>Entra como métrica declarada, y la brecha contra la medida se convierte en un
+    indicador con cero significativo.</strong> Hasta ahora la brecha era del 9 % y no se sabía por
+    qué; con el modelo corregido es del 0,05 %. Eso cambia lo que la brecha <em>significa</em>: deja
+    de ser el error del modelo y pasa a ser <strong>todo lo que ocurre en el sistema y no está
+    declarado</strong> — reintentos, <em>timeouts</em>, saturación, un fallo inyectado que corta
+    cadenas. Una campaña de Fase 4 que mueva la brecha de 0,05 % a 8 % está diciendo algo, y hasta
+    hoy ese canal no existía.</p>
+    <p>T-035 deja de ser «añadir una columna» y pasa a ser dos: <span class="m">saltos_esperados</span>
+    en el vector declarado, y <span class="m">brecha_saltos</span> como estadístico por ventana del
+    Eje 2 de Fase 5 — familia «calidad», junto a la tasa de error.</p>
+  </div>
+</section>
+
+<div class="parte-abre" id="parte2">
+  <p class="parte-num">Parte II</p>
+  <h2>El tiempo como número</h2>
+  <p>Los cuatro modelos de Fase 7 no leen trazas: leen una matriz con un paso temporal regular.
+  Convertir lo uno en lo otro exige elegir un tamaño de ventana, un desplazamiento y un corte
+  entre entrenamiento y evaluación. Las preguntas D1 y D2 pedían profundizar en esas tres
+  elecciones. Resulta que ninguna de las tres es libre: dos están acotadas por el tráfico que el
+  banco produce, y la tercera está determinada por el protocolo de entrenamiento que ya se
+  decidió.</p>
+</div>
+
+<section>
+  <span class="sec-id">II.1</span>
+  <h3>Qué es exactamente ventanear</h3>
+  <p>Una fila de <span class="m">banco.trazas</span> es un suceso con marca de tiempo: un servicio
+  respondió en tal instante, en tantos milisegundos, con tal código. Los sucesos llegan cuando
+  llegan. Un modelo de series temporales necesita lo contrario: una rejilla regular donde cada paso
+  tenga un valor para cada columna.</p>
+  <p>El ventaneo es esa conversión, y tiene exactamente tres parámetros:</p>
+  <ul>
+    <li><strong>Ventana (W)</strong> — el ancho del cubo temporal. Todas las filas cuyo
+    <span class="m">event_timestamp</span> caiga dentro se colapsan en un punto de la serie.</li>
+    <li><strong>Estadístico</strong> — la función que hace ese colapso: media, p95, desviación,
+    tasa de error. El catálogo de Fase 5 §Eje 2 tiene cuatro familias; cada columna de la matriz
+    final es un par <em>(entidad, estadístico)</em>.</li>
+    <li><strong>Stride (s)</strong> — cuánto se avanza la ventana para producir el siguiente punto.
+    Si <span class="m">s &lt; W</span> las ventanas se solapan y comparten filas crudas.</li>
+  </ul>
+  <p>La granularidad (por servicio, por endpoint, por arista) decide <em>cuántas</em> columnas hay;
+  la ventana y el stride deciden <em>cuántas filas</em> tiene la matriz y qué tan independientes
+  son entre sí. Son las tres decisiones que el plan llamó «los tres ejes», y D1 pregunta por dos de
+  ellas.</p>
+</section>
+
+<section>
+  <span class="sec-id">II.2 · responde D1</span>
+  <h3>La ventana está apretada por los dos lados</h3>
+  <p>La recomendación original —barrer 30 s, 60 s y 300 s— trataba el tamaño de ventana como un
+  hiperparámetro libre. No lo es. Tiene una <strong>cota inferior estadística</strong> y una
+  <strong>cota superior metodológica</strong>, y en este banco casi se tocan.</p>
+
+  <h4>Cota inferior: un estadístico necesita muestras</h4>
+  <p>Con granularidad A (una columna por servicio), cada punto de la serie de un servicio se calcula
+  sobre las filas <em>de ese servicio</em> en la ventana. Y el tráfico no está repartido por igual:
+  la cadena de A lo va adelgazando en cada salto.</p>
+
+  <div class="tabla">
+    <table>
+      <caption>Filas por ventana y por servicio, sobre las últimas 24 h de las dos arquitecturas
+      desplegadas. <em>Cobertura</em> = fracción de las ventanas del periodo en las que ese servicio
+      tiene al menos una fila. El banco nunca para: las 2 881 ventanas de 30 s del periodo tienen
+      tráfico. Los huecos son de servicio, no de banco.</caption>
+      <thead><tr>
+        <th>Servicio</th>
+        <th class="n">media W=30 s</th><th class="n">p05</th>
+        <th>cobertura W=30 s</th>
+        <th class="n">W=60 s</th><th class="n">W=300 s</th>
+      </tr></thead>
+      <tbody>
+        <tr class="grupo"><td colspan="6">arq-a — cadena: cada salto adelgaza el tráfico</td></tr>
+        <tr><td class="serv">auth-api</td><td class="n">3,5</td><td class="n">1</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:62%"></div></div><div class="pct">62 %</div></div></td>
+          <td class="n">71 %</td><td class="n">92 %</td></tr>
+        <tr><td class="serv">payments-api</td><td class="n">5,2</td><td class="n">1</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:69%"></div></div><div class="pct">69 %</div></div></td>
+          <td class="n">78 %</td><td class="n">95 %</td></tr>
+        <tr><td class="serv">orders-api</td><td class="n">9,7</td><td class="n">1</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:79%"></div></div><div class="pct">79 %</div></div></td>
+          <td class="n">86 %</td><td class="n">99 %</td></tr>
+        <tr><td class="serv">catalog-api</td><td class="n">21,3</td><td class="n">2</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:84%"></div></div><div class="pct">84 %</div></div></td>
+          <td class="n">89 %</td><td class="n">100 %</td></tr>
+        <tr class="grupo"><td colspan="6">arq-b — fan-out con p = 1,00: los cuatro servicios en la misma banda</td></tr>
+        <tr><td class="serv">ledger-api</td><td class="n">20,2</td><td class="n">1</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:88%"></div></div><div class="pct">88 %</div></div></td>
+          <td class="n">93 %</td><td class="n">100 %</td></tr>
+        <tr><td class="serv">inventory-api</td><td class="n">21,0</td><td class="n">2</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:90%"></div></div><div class="pct">90 %</div></div></td>
+          <td class="n">94 %</td><td class="n">100 %</td></tr>
+        <tr><td class="serv">pricing-api</td><td class="n">21,0</td><td class="n">2</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:90%"></div></div><div class="pct">90 %</div></div></td>
+          <td class="n">94 %</td><td class="n">100 %</td></tr>
+        <tr><td class="serv">edge-api</td><td class="n">22,0</td><td class="n">2</td>
+          <td><div class="meter"><div class="track"><div class="fill" style="width:90%"></div></div><div class="pct">90 %</div></div></td>
+          <td class="n">94 %</td><td class="n">100 %</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Con ventana de 30 s, <code>auth-api</code> <strong>no tiene ninguna fila en el 38 % de las
+  ventanas</strong>, y en el 5 % peor de las que sí tiene, tiene exactamente una. Un p95 sobre una
+  muestra es esa muestra. Una curtosis sobre una muestra no existe. La mitad del catálogo de
+  estadísticos del Eje 2 —las familias «forma» y «dispersión»— no es calculable ahí, y lo que
+  produciría no sería una serie ruidosa sino una serie <em>inventada</em>.</p>
+  <p>Y hay un segundo problema encima: el 38 % de ventanas vacías obliga a decidir qué se escribe en
+  la matriz cuando no hay dato. Cero es mentira (la latencia no fue cero, no hubo latencia).
+  Arrastrar el valor anterior fabrica autocorrelación que el modelo va a aprender. Marcar
+  <span class="m">NaN</span> es lo honesto y ninguno de los cuatro modelos lo acepta sin
+  preprocesado. La ventana corta no es una opción más agresiva: es una que traslada el problema a
+  una decisión de imputación que nadie ha tomado.</p>
+
+  <h4>El hallazgo que no estaba previsto: la cota inferior depende de la topología</h4>
+  <p>Compárense los dos bloques de la tabla. En A, <code>auth-api</code> recibe el 7 % del tráfico
+  de <code>catalog-api</code>, porque la cadena multiplica <span class="m">0,4 · 0,5 · 0,8</span> y
+  encima <code>payments-api</code> es <code>CHAOS</code>. En B el fan-out sale con
+  <span class="m">p = 1,00</span> y los cuatro servicios quedan entre 20,2 y 22,0 filas por ventana
+  — un rango del 9 %.</p>
+  <p><strong>La misma ventana de 30 s es holgada para B y está rota para A.</strong> Eso es un
+  problema serio para el eje principal de la tesis: si se fija una ventana común, la arquitectura
+  más «simple» compite en desventaja por una razón que no tiene nada que ver con su complejidad,
+  sino con que su topología reparte peor el tráfico. Cualquier resultado del tipo «la arquitectura
+  A es más fácil de monitorizar» quedaría confundido con «a la arquitectura A le sobran muestras en
+  la cabeza y le faltan en la cola».</p>
+
+  <h4>Cota superior: la ventana es el suelo del tiempo de detección</h4>
+  <p>Fase 7 §3.3 define el tiempo de detección como <span class="m">t_detección −
+  t_inicio_fallo</span>. Un modelo que puntúa ventanas no puede detectar antes de que la ventana que
+  contiene el fallo esté cerrada. Con <span class="m">W</span> = 300 s y
+  <span class="m">s</span> = 150 s, el retardo mínimo estructural es de 150 s y el esperado de unos
+  225 s, <em>para cualquier modelo y cualquier fallo</em>. Comparar el tiempo de detección de USAD
+  contra OmniAnomaly con esa resolución es comparar dos números que están dominados por la
+  elección de ventana, no por los modelos.</p>
+  <p>Peor: un fallo cuyo efecto dura 60 s queda diluido cinco veces dentro de una ventana de 300 s.
+  Varios de los fallos del catálogo de Fase 4 —<em>changepoint</em>, <em>fail-stop</em>— son
+  precisamente de duración corta.</p>
+
+  <div class="rta">
+    <div class="titulo">Lo que D1 implica en concreto</div>
+    <p><strong>El barrido de tres ventanas se mantiene, pero deja de ser el primer paso.</strong> El
+    primer paso es subir la tasa de tráfico hasta que el servicio más pobre del banco sostenga la
+    ventana más corta que se quiera barrer. El criterio tiene que fijarse sobre el
+    <strong>percentil 5</strong> de filas por ventana, no sobre la media: hoy
+    <code>auth-api</code> promedia 3,5 filas en 30 s pero su p05 es 1, y esa dispersión viene de que
+    las personas del generador llegan a ráfagas. Un objetivo sobre la media entregaría de menos
+    justo donde importa.</p>
+    <p>Propuesta concreta: <strong>p05 ≥ 20 filas por ventana en el servicio más pobre</strong>, para
+    la ventana más corta del barrido. Eso da p50 y p95 defendibles y deja las familias de forma al
+    borde de lo aceptable. Con ese piso alcanzado, las tres ventanas del barrido son comparables
+    entre arquitecturas y el eje 3.2 de Fase 7 mide lo que dice medir.</p>
+    <p>Y una consecuencia de diseño experimental que hay que registrar aunque no guste: mientras el
+    piso no se alcance, <strong>la adecuación de muestreo es una covariable del eje de
+    complejidad</strong> y hay que reportarla junto a cualquier comparación A contra B.</p>
+  </div>
+</section>
+
+<section>
+  <span class="sec-id">II.3</span>
+  <h3>Stride, solapamiento y por dónde entra la fuga</h3>
+  <p>Con <span class="m">s = W/2</span>, cada punto de la serie comparte la mitad de sus filas
+  crudas con el punto anterior y la otra mitad con el siguiente. Eso es deliberado: le da al modelo
+  contexto solapado y multiplica por dos el número de muestras de entrenamiento. Pero tiene tres
+  consecuencias que hay que tener presentes antes de cortar el dataset.</p>
+
+  <figure>
+    <div class="lienzo">
+      <svg viewBox="0 0 700 248" role="img" aria-label="Una línea de tiempo con ventanas solapadas de ancho W y desplazamiento W medios. En el corte entre entrenamiento y evaluación, exactamente una ventana cruza la frontera y comparte filas crudas con ambos lados; la solución es purgar toda ventana que cruce, una franja de ancho W.">
+        <text x="30" y="16" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".62">W = 60 s · s = 30 s · solapamiento 50 %</text>
+
+        <line x1="30" y1="54" x2="670" y2="54" stroke="currentColor" stroke-width="1" opacity=".35"/>
+        <g stroke="currentColor" stroke-width="1" opacity=".35">
+          <line x1="30" y1="50" x2="30" y2="58"/><line x1="90" y1="50" x2="90" y2="58"/>
+          <line x1="150" y1="50" x2="150" y2="58"/><line x1="210" y1="50" x2="210" y2="58"/>
+          <line x1="270" y1="50" x2="270" y2="58"/><line x1="330" y1="50" x2="330" y2="58"/>
+          <line x1="390" y1="50" x2="390" y2="58"/><line x1="450" y1="50" x2="450" y2="58"/>
+          <line x1="510" y1="50" x2="510" y2="58"/><line x1="570" y1="50" x2="570" y2="58"/>
+          <line x1="630" y1="50" x2="630" y2="58"/>
+        </g>
+        <text x="676" y="58" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">t</text>
+
+        <line x1="390" y1="26" x2="390" y2="212" stroke="var(--aviso)" stroke-width="1.4" stroke-dasharray="5 3"/>
+        <text x="382" y="36" text-anchor="end" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="currentColor" opacity=".7">entrenamiento</text>
+        <text x="398" y="36" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="currentColor" opacity=".7">evaluación</text>
+
+        <rect x="90" y="70" width="120" height="14" rx="2" fill="var(--medido-soft)" stroke="var(--medido)" stroke-width="1.2"/>
+        <rect x="150" y="92" width="120" height="14" rx="2" fill="var(--medido-soft)" stroke="var(--medido)" stroke-width="1.2"/>
+        <rect x="210" y="114" width="120" height="14" rx="2" fill="var(--medido-soft)" stroke="var(--medido)" stroke-width="1.2"/>
+        <rect x="270" y="136" width="120" height="14" rx="2" fill="var(--medido-soft)" stroke="var(--medido)" stroke-width="1.2"/>
+        <rect x="330" y="158" width="120" height="14" rx="2" fill="var(--aviso-soft)" stroke="var(--aviso)" stroke-width="1.6"/>
+        <rect x="390" y="180" width="120" height="14" rx="2" fill="var(--medido-soft)" stroke="var(--medido)" stroke-width="1.2"/>
+
+        <text x="460" y="169" font-family="IBM Plex Sans, sans-serif" font-size="11" fill="var(--aviso)">cruza el corte: sus filas están en los dos lados</text>
+
+        <line x1="330" y1="206" x2="450" y2="206" stroke="var(--aviso)" stroke-width="1.4"/>
+        <line x1="330" y1="201" x2="330" y2="211" stroke="var(--aviso)" stroke-width="1.4"/>
+        <line x1="450" y1="201" x2="450" y2="211" stroke="var(--aviso)" stroke-width="1.4"/>
+        <text x="390" y="228" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--aviso)">purga · ancho W, no s</text>
+      </svg>
+    </div>
+    <figcaption><b>El corte no cae entre dos ventanas: cae dentro de una.</b> Con
+    <span class="m">s = W/2</span> hay exactamente una ventana que cruza; en general son
+    <span class="m">W/s − 1</span>. Descartarlas es barato y no descartarlas contamina la
+    evaluación con filas que el modelo ya vio.</figcaption>
+  </figure>
+
+  <p><strong>Uno.</strong> La serie está autocorrelacionada por construcción. No es un defecto —es
+  la mitad de la razón de solapar— pero significa que dos puntos contiguos no son dos
+  observaciones independientes.</p>
+  <p><strong>Dos.</strong> El número de ventanas no es el número de muestras efectivas. Las
+  326 horas de la arquitectura A dan <strong>39 136 ventanas</strong> con
+  <span class="m">W</span> = 60 s y <span class="m">s</span> = 30 s, pero solo
+  <strong>19 568</strong> tramos disjuntos. Al reportar volumen de entrenamiento para el eje 3.4 de
+  Fase 7 hay que decir cuál de los dos números se está usando, porque difieren en un factor de
+  <span class="m">W/s</span>.</p>
+  <p><strong>Tres.</strong> Cualquier corte que caiga dentro del solapamiento filtra. Y eso lleva
+  directo a D2.</p>
+</section>
+
+<section>
+  <span class="sec-id">II.4 · responde D2</span>
+  <h3>La partición: la pregunta estaba bien, el riesgo era otro</h3>
+  <p>D2 preguntaba si <span class="m">train</span> y <span class="m">test</span> se separan por
+  tiempo o por campaña, y la recomendación original decía «por campaña, porque partir por tiempo
+  dentro de una campaña deja que el modelo vea el mismo fallo en train y en test».</p>
+  <p><strong>Ese riesgo concreto no existe en este banco.</strong> El protocolo de Fase 7 §2 ya está
+  decidido y es no supervisado: los cuatro modelos se entrenan <em>únicamente</em> sobre ventanas
+  <code>NORMAL</code>, sin campaña activa. Un fallo no puede filtrarse al entrenamiento porque
+  ninguna ventana con fallo entra jamás al entrenamiento. La partición no reparte fallos: todos los
+  fallos están del lado de la evaluación, siempre.</p>
+  <p>Lo cual no quiere decir que no haya fuga. Hay tres, y ninguna es la que la pregunta suponía.</p>
+
+  <div class="tabla">
+    <table>
+      <caption>Las fugas que el protocolo no-supervisado deja abiertas, de la más barata de cerrar
+      a la más cara.</caption>
+      <thead><tr><th>Fuga</th><th>Mecanismo</th><th>Cómo se cierra</th></tr></thead>
+      <tbody>
+        <tr>
+          <td class="serv">de solapamiento</td>
+          <td>las ventanas que cruzan el corte tienen filas en los dos lados</td>
+          <td>purgar una franja de ancho <span class="m">W</span> en cada corte. Coste: <span class="m">W/s − 1</span> ventanas por corte</td>
+        </tr>
+        <tr>
+          <td class="serv">de régimen</td>
+          <td>el controlador de tasa varía el tráfico. Si la campaña corre a una tasa que el entrenamiento nunca vio, el modelo marca <em>la tasa</em>, no el fallo — y acierta por la razón equivocada</td>
+          <td>que el tramo de entrenamiento cubra el rango completo de tasas del controlador, y verificarlo, no suponerlo</td>
+        </tr>
+        <tr>
+          <td class="serv">de calibración</td>
+          <td>el umbral de decisión de cada modelo hay que elegirlo en algún sitio. Si se elige mirando la campaña de evaluación, todas las métricas de §4 salen optimistas</td>
+          <td>un tercer tramo <code>NORMAL</code>, disjunto de los otros dos, dedicado solo a fijar el umbral</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>La tercera es la que más daño hace y la que más se comete. <span class="m">[Wu-2021-Benchmark]</span>
+  —que el plan ya cita— advierte exactamente de esto para <em>ground truth</em> sintético, que es
+  todo el de este banco.</p>
+
+  <div class="rta">
+    <div class="titulo">Lo que D2 implica en concreto</div>
+    <p><strong>La partición no es de dos vías, es de tres, y todas las de entrenamiento son
+    <code>NORMAL</code>:</strong></p>
+    <p><span class="m">entrenamiento</span> — tramo <code>NORMAL</code> largo, que cubra el rango
+    completo de tasas. · <span class="m">calibración</span> — tramo <code>NORMAL</code> posterior y
+    disjunto, separado por una purga de ancho <span class="m">W</span>, del que sale el umbral. ·
+    <span class="m">evaluación</span> — las campañas de Fase 4, íntegras, nunca tocadas antes de
+    reportar. La columna <span class="m">banco.datasets.particion</span> necesita por tanto un valor
+    más: hoy acepta <code>train</code> / <code>test</code> / <code>mixto</code> y le falta
+    <code>calibracion</code>.</p>
+    <p><strong>Y «por campaña» sigue vivo, pero como otro experimento.</strong> Reservar tipos de
+    fallo completos —entrenar y calibrar sin ellos, evaluar sobre ellos— responde «¿generaliza a un
+    fallo que no vio?». Eso no es la partición train/test: es una ablación <em>dentro</em> del
+    conjunto de evaluación, y es justamente la que da sentido a la hipótesis de transferencia de
+    TranAD en Fase 7 §1.</p>
+  </div>
+
+  <h4>Qué soporta el corpus de hoy</h4>
+  <div class="veredicto">
+    <div><div class="k">arq-a · NORMAL</div><div class="v med">326 h</div><div class="s">39 136 ventanas a W=60 s</div></div>
+    <div><div class="k">arq-b · NORMAL</div><div class="v med">135 h</div><div class="s">16 171 ventanas</div></div>
+    <div><div class="k">campañas de fallo</div><div class="v dec">0</div><div class="s">Fase 4 no ha corrido</div></div>
+    <div><div class="k">ventanas evaluables</div><div class="v dec">0</div><div class="s">sin campaña no hay evaluación</div></div>
+  </div>
+  <p>Volumen de entrenamiento sobra por cualquier criterio de los cuatro papers. Lo que no hay es
+  una sola ventana con fallo inyectado, así que el dataset de Fase 5 se puede construir y validar
+  estructuralmente hoy, pero la casilla «validar contra una campaña de fallos conocida» no se puede
+  cerrar hasta que Fase 4 corra. El orden del cronograma era el correcto.</p>
+</section>
+
+<section>
+  <span class="sec-id">II.5</span>
+  <h3>Dos comprobaciones que salieron gratis</h3>
+  <p>Al derivar el modelo de saltos hubo que mirar latencias por servicio, y de ahí salieron dos
+  confirmaciones que no se habían pedido.</p>
+  <p><strong>El <em>join</em> del fan-out es real y se puede ver sin instrumentar nada.</strong>
+  <code>edge-api</code> llama a las dos ramas a la vez y espera a las dos. Si lo hiciera en
+  secuencia, su latencia media sería la suma; al hacerlo en paralelo, es el máximo:</p>
+  <div class="deriv">
+    <div class="titulo">latencia media medida · arq-b</div>
+<pre>inventory-api      309 ms          <span style="opacity:.6">rama rapida</span>
+pricing-api      3 196 ms          <span style="opacity:.6">rama lenta (DEGRADED)</span>
+
+  si fuera secuencial:  309 + 3 196  =  3 505 ms
+  si fuera paralelo:    max(309, 3 196)  =  3 196 ms
+<b>  edge-api medido:                       3 232 ms</b>       <span style="opacity:.6">= max + 36 ms propios</span></pre>
+  </div>
+  <p>Es la diferencia entre <span class="m">sum(hijos)</span> y <span class="m">max(hijos)</span>
+  que la arquitectura B se declaró para introducir, comprobada sobre 317 491 peticiones.</p>
+  <p><strong>Y la arista invisible sigue invisible, con efecto visible.</strong> La arista
+  <code>shared-state</code> no es un salto HTTP, así que nunca aparece en el
+  <span class="m">access.log</span> de Envoy ni en <span class="m">banco.trazas</span>. Su
+  contador va por 287 336. Esa asimetría —un acoplamiento real entre dos servicios que el sistema
+  de observabilidad no ve— es literalmente el sustrato del <em>noisy neighbor</em> de Fase 4 y del
+  fallo gris de <span class="m">[Huang-2017]</span>. Está montada y funcionando.</p>
+</section>
+
+<section class="cierre" id="cierre">
+  <span class="sec-id">Cierre</span>
+  <h3>Qué cambia en el plan</h3>
+  <p>Ninguna de las cinco respuestas contradice lo que estaba escrito. Tres lo precisan, una lo
+  amplía y una corrige el riesgo que estaba vigilando.</p>
+
+  <div class="consec">
+    <div class="fila"><div class="q">A2</div><div class="t">
+      <b>Las dos, y ahora la declarada es exacta.</b> <span class="m">saltos_esperados</span> entra
+      en el vector declarado —error del 0,05 % contra 3,2 millones de filas— y
+      <span class="m">brecha_saltos</span> entra como estadístico de la familia «calidad» del Eje 2.
+      Requisito previo: fijar el perfil de tráfico como artefacto versionado, porque la métrica
+      depende de él. <em>Afecta a T-035, T-018.</em>
+    </div></div>
+    <div class="fila"><div class="q">B2</div><div class="t">
+      <b>Sí a la base de datos, y antes una separación.</b> El vector y el presupuesto son dos
+      máquinas distintas dentro de un mismo script; T-018 empieza extrayendo el vector a su propio
+      módulo. La tabla guarda el manifiesto completo, no solo el vector.
+      <em>Afecta a T-018, T-026.</em>
+    </div></div>
+    <div class="fila"><div class="q">B3</div><div class="t">
+      <b>Sí, pero no midiendo en reposo.</b> Un costo unitario es el pico del conjunto de trabajo
+      bajo la carga del experimento, más un margen declarado. El <code>cache</code> es el
+      contraejemplo: hoy guarda una clave y usa 4 Mi, pero su techo declarado es 24 MB, y cuando
+      Fase 4 lo use como blanco la proyección de 32 Mi puede quedarse corta.
+      <em>Afecta a T-027, T-014, T-033.</em>
+    </div></div>
+    <div class="fila"><div class="q">D1</div><div class="t">
+      <b>El barrido se mantiene; antes hay que subir la tasa.</b> Objetivo: p05 ≥ 20 filas por
+      ventana en el servicio más pobre, para la ventana más corta del barrido. Y un hallazgo nuevo:
+      la cota inferior depende de la topología —30 s es holgada para B y está rota para A— así que
+      mientras el piso no se alcance, la adecuación de muestreo es una covariable del eje de
+      complejidad. <em>Afecta a Fase 5 §checklist, Fase 7 §3.2.</em>
+    </div></div>
+    <div class="fila"><div class="q">D2</div><div class="t">
+      <b>Tres conjuntos, no dos, y el riesgo real era el umbral.</b> Como el entrenamiento es
+      no supervisado sobre <code>NORMAL</code>, ningún fallo puede filtrarse. Lo que sí filtra es el
+      solapamiento en el corte (purga de ancho <span class="m">W</span>), el régimen de tasa, y la
+      calibración del umbral. <span class="m">banco.datasets.particion</span> necesita el valor
+      <code>calibracion</code>. «Por campaña» pasa a ser una ablación dentro de la evaluación, no la
+      partición. <em>Afecta a Fase 5 §checklist, Fase 7 §2 y §4.</em>
+    </div></div>
+  </div>
+
+  <p style="margin-top:30px">Quedan sin tocar las siete preguntas ya respondidas en el documento 12.
+  De ellas, las que abren trabajo inmediato son <strong>A1</strong> —propagar
+  <span class="m">id_correlation</span> y el <span class="m">id_recurso</span> del consumidor— y
+  <strong>B1</strong>, que añadió un requisito nuevo: aislamiento de recursos entre arquitecturas,
+  con límites de CPU y memoria que impidan que la saturación de una contamine a las demás. Esa
+  segunda es, en el fondo, la misma preocupación que este documento acaba de encontrar en T-031 y
+  en el <code>cache</code>: un límite mal puesto no falla, degrada, y una degradación es
+  indistinguible de un fallo inyectado.</p>
+</section>
+
+</main>
