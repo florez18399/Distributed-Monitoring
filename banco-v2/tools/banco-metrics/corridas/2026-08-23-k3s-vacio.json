@@ -1,0 +1,761 @@
+{
+  "ts": "2026-08-23T04:28:26+00:00",
+  "tipo": "snapshot",
+  "label": null,
+  "host": {
+    "ncpu": 8,
+    "cpu_pct": 1.88,
+    "cpu_per_core_pct": {
+      "cpu0": 0.0,
+      "cpu1": 2.5,
+      "cpu2": 0.0,
+      "cpu3": 2.5,
+      "cpu4": 4.88,
+      "cpu5": 2.5,
+      "cpu6": 2.5,
+      "cpu7": 0.0
+    },
+    "cpu_cores_saturados": 0,
+    "loadavg": {
+      "1m": 0.34,
+      "5m": 0.37,
+      "15m": 0.37,
+      "por_cpu_1m": 0.04
+    },
+    "mem": {
+      "total_bytes": 16226332672,
+      "available_bytes": 12670627840,
+      "available_pct": 78.09,
+      "used_bytes": 3555704832,
+      "cached_bytes": 7918272512,
+      "dirty_bytes": 1056768
+    },
+    "swap": {
+      "total_bytes": 4294963200,
+      "used_bytes": 807772160,
+      "used_pct": 18.81,
+      "pswpin_delta": 0,
+      "pswpout_delta": 0,
+      "pgmajfault_delta": 0,
+      "interval_s": 0.4
+    },
+    "psi": {
+      "cpu": {
+        "some": {
+          "avg10": 0.0,
+          "avg60": 0.05,
+          "avg300": 0.01,
+          "total": 1135197506.0
+        },
+        "full": {
+          "avg10": 0.0,
+          "avg60": 0.0,
+          "avg300": 0.0,
+          "total": 0.0
+        }
+      },
+      "memory": {
+        "some": {
+          "avg10": 0.0,
+          "avg60": 0.0,
+          "avg300": 0.0,
+          "total": 4124126.0
+        },
+        "full": {
+          "avg10": 0.0,
+          "avg60": 0.0,
+          "avg300": 0.0,
+          "total": 3942998.0
+        }
+      },
+      "io": {
+        "some": {
+          "avg10": 0.0,
+          "avg60": 0.0,
+          "avg300": 0.0,
+          "total": 116231355.0
+        },
+        "full": {
+          "avg10": 0.0,
+          "avg60": 0.0,
+          "avg300": 0.0,
+          "total": 96266845.0
+        }
+      }
+    },
+    "disk": [
+      {
+        "path": "/",
+        "total_bytes": 367187533824,
+        "used_bytes": 42043588608,
+        "avail_bytes": 309085896704,
+        "used_pct": 11.45
+      },
+      {
+        "path": "/var/lib/docker",
+        "total_bytes": 367187533824,
+        "used_bytes": 42043588608,
+        "avail_bytes": 309085896704,
+        "used_pct": 11.45
+      }
+    ],
+    "gpu": {
+      "present": false,
+      "reason": "nvidia-smi no disponible en el host (GPU aun no conectada)"
+    },
+    "uptime_s": 1298208
+  },
+  "docker": {
+    "n_total": 62,
+    "n_corriendo": 0,
+    "caidos": [
+      {
+        "name": "mock-traffic-generator",
+        "state": "exited",
+        "status": "Exited (137) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 137,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-spark-processor",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 805306368,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-api-gateway",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-auth-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-auth-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-auth-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-payments-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-payments-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-payments-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-orders-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-orders-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-orders-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-catalog-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-catalog-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-catalog-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-consumer-test",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 268435456,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-broker",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 805306368,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone3-datanode",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-spark-processor",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 805306368,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-api-gateway",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-auth-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-auth-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-auth-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-payments-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-payments-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-payments-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-orders-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-orders-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-orders-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-catalog-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-catalog-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-catalog-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-consumer-test",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 268435456,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-broker",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 805306368,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone2-datanode",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-spark-processor",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 805306368,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-api-gateway",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-auth-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-auth-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-auth-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-payments-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-payments-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-payments-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-orders-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-orders-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-orders-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-catalog-api-fluentd",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-catalog-api-envoy",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-catalog-api-core",
+        "state": "exited",
+        "status": "Exited (1) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 1,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-consumer-test",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 268435456,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-broker",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 805306368,
+        "nano_cpus": 0
+      },
+      {
+        "name": "zone1-datanode",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "trino-worker-2",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 1610612736,
+        "nano_cpus": 0
+      },
+      {
+        "name": "trino-worker-1",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 1610612736,
+        "nano_cpus": 0
+      },
+      {
+        "name": "hive-sync-service",
+        "state": "exited",
+        "status": "Exited (137) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 137,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "trino",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 1342177280,
+        "nano_cpus": 0
+      },
+      {
+        "name": "hive-metastore",
+        "state": "exited",
+        "status": "Exited (137) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 137,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "metastore-db",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "monitoring-grafana",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "global-redis",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "main-api-gateway",
+        "state": "exited",
+        "status": "Exited (0) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 0,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      },
+      {
+        "name": "namenode",
+        "state": "exited",
+        "status": "Exited (143) 46 hours ago",
+        "restart_count": 0,
+        "oom_killed": false,
+        "exit_code": 143,
+        "mem_limit_bytes": 0,
+        "nano_cpus": 0
+      }
+    ],
+    "containers": [],
+    "por_grupo": {},
+    "por_rol": {},
+    "totales": {
+      "n": 0,
+      "cpu_pct": 0,
+      "mem_bytes": 0
+    },
+    "sin_limite_memoria": []
+  },
+  "veredictos": [
+    {
+      "sev": "WARN",
+      "code": "swap-ocupado",
+      "msg": "Swap al 18.81%: hubo presion de memoria (aunque ahora no se este paginando activamente)",
+      "evidencia": {
+        "used_pct": 18.81
+      }
+    },
+    {
+      "sev": "OK",
+      "code": "banco-apagado",
+      "msg": "Banco apagado: 62 contenedores detenidos, ninguno corriendo. Los datos y volumenes siguen presentes (stop, no destroy)",
+      "evidencia": {
+        "detenidos": 62
+      }
+    }
+  ]
+}

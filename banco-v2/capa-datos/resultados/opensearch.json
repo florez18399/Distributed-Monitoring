@@ -1,0 +1,22 @@
+{
+  "motor": "OpenSearch 2.17.1 (heap 512m)",
+  "imagen_MB": 2330,
+  "rss_arranque_MiB": 938.4,
+  "rss_tras_ingesta_MiB": 971.4,
+  "ingesta_s": 18.5,
+  "filas": 497813,
+  "disco_MB": 88.3,
+  "doradas_correctas": "2/8",
+  "fallo_decisivo": "Las agregaciones son APROXIMADAS y TRUNCADAS, y fallan EN SILENCIO.",
+  "detalle": {
+    "G2": "devuelve 1000 grupos de 497813, truncado sin aviso",
+    "G7": "devuelve 1000 en vez de 497813 — un numero PLAUSIBLE y falso",
+    "G3": "truncada a 1000 de 309570 transacciones",
+    "G4": "188805; correcto 188243",
+    "G6": "count(DISTINCT) aproximado: 309008/74450/72571/28083 frente a 309570/74879/73123/28232 (-0,18% a -0,76%)",
+    "G5": "percentiles aproximados (t-digest): p50 de payments-api da 37, correcto 50 — un 26% de error",
+    "limite": "search.max_buckets = 65535, muy por debajo de las 309570 transacciones"
+  },
+  "grafana": "plugin grafana-opensearch-datasource",
+  "veredicto": "DESCARTADO para la capa A. Es un motor de busqueda, no de analitica exacta: excelente para 'encuentrame las trazas que cumplen X', que no es lo que necesitan las Fases 5, 6 y 7."
+}

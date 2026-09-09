@@ -1,0 +1,10 @@
+apiVersion: v2
+name: arquitectura
+description: >
+  Una arquitectura distribuida declarada, desplegable y destruible de forma
+  aislada. Sucesor de zona-deploy/deploy-zone.sh (decision D-3.1). Cada
+  arquitectura incluye su malla de aplicaciones y, opcionalmente, el pipeline
+  de ingesta que necesita para si (Kafka + Spark + consumidor de prueba).
+type: application
+version: 0.1.0
+appVersion: "2.0"

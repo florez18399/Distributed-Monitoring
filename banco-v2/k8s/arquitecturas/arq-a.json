@@ -1,0 +1,155 @@
+{
+  "id": "a",
+  "nombre": "Cadena lineal",
+  "descripcion": [
+    "Fase 3 §3.3, arquitectura A. Cadena sincrona de cuatro servicios.",
+    "",
+    "  gw -> catalog-api -0,4-> orders-api -0,5-> payments-api -0,8-> auth-api",
+    "",
+    "D-2.3 (2026-09-05): ya no hay `scenario`. Cada nodo declara un PESO",
+    "adimensional de carga y sus umbrales; la latencia es consecuencia del trabajo",
+    "real contra ellos. El papel que antes daba la etiqueta lo da ahora la",
+    "combinacion de carga y umbral: `payments-api` era CHAOS y ahora es el nodo con",
+    "mas carga por peticion y el techo de CPU mas bajo, asi que es el primero en",
+    "acercarse al codo. Su tasa de error deja de ser una constante del 50 % y pasa",
+    "a depender de la hora del dia."
+  ],
+  "gateway": {
+    "nombre": "api-gateway",
+    "puerto": 80
+  },
+  "nodes": [
+    {
+      "name": "catalog-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.8,
+        "sigma": 0.2
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 29,
+        "deadline_ms": 4000
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 400,
+        "resp_bytes_sigma": 90
+      }
+    },
+    {
+      "name": "orders-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 1.4,
+        "sigma": 0.35
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 16,
+        "deadline_ms": 4000
+      },
+      "memoria": {
+        "residente_mb": 12,
+        "toque_kb_media": 96,
+        "toque_kb_sigma": 24.0
+      },
+      "red": {
+        "resp_bytes_media": 360,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "payments-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 2.2,
+        "sigma": 0.55
+      },
+      "umbral": {
+        "cpu": "120m",
+        "en_vuelo": 5,
+        "deadline_ms": 3000
+      },
+      "memoria": {
+        "residente_mb": 16,
+        "toque_kb_media": 160,
+        "toque_kb_sigma": 40.0
+      },
+      "red": {
+        "resp_bytes_media": 300,
+        "resp_bytes_sigma": 70
+      }
+    },
+    {
+      "name": "auth-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.7,
+        "sigma": 0.18
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 33,
+        "deadline_ms": 4000
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 48,
+        "toque_kb_sigma": 12.0
+      },
+      "red": {
+        "resp_bytes_media": 220,
+        "resp_bytes_sigma": 50
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "catalog-api",
+      "to": "orders-api",
+      "kind": "sync-http",
+      "path": "/orders-api/checkout",
+      "probability": 0.4,
+      "timeout_ms": 3000
+    },
+    {
+      "from": "orders-api",
+      "to": "payments-api",
+      "kind": "sync-http",
+      "path": "/payments-api/checkout",
+      "probability": 0.5,
+      "timeout_ms": 2500
+    },
+    {
+      "from": "payments-api",
+      "to": "auth-api",
+      "kind": "sync-http",
+      "path": "/auth-api/validate",
+      "probability": 0.8,
+      "timeout_ms": 2000
+    }
+  ],
+  "trafico": {
+    "BROWSING": {
+      "nodo": "catalog-api",
+      "path": "/products"
+    },
+    "SELECTING": {
+      "nodo": "catalog-api",
+      "path": "/products"
+    },
+    "CHECKOUT": {
+      "nodo": "orders-api",
+      "path": "/checkout"
+    },
+    "VALIDATING": {
+      "nodo": "auth-api",
+      "path": "/validate"
+    }
+  }
+}

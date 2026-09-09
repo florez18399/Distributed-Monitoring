@@ -1,321 +1,217 @@
-# Pipeline de Analisis de Trazas Distribuido con Big Data
+# Distributed-Monitoring — banco experimental v2
 
-Este proyecto implementa un pipeline de datos de extremo a extremo para la recoleccion, procesamiento, almacenamiento y consulta en tiempo real de trazas de solicitudes en un sistema distribuido multi-zona. La arquitectura esta completamente contenerizada utilizando Docker y Docker Compose, demostrando la integracion de tecnologias lideres en el ecosistema de Big Data.
+Banco de experimentación para una tesis sobre **detección de anomalías en series temporales
+de sistemas distribuidos**. El banco despliega arquitecturas de microservicios declaradas en
+JSON, las somete a tráfico sintético con ciclo diario, y captura cada salto de cada
+transacción como una fila de traza. Esas trazas son la materia prima de los datasets con los
+que se comparan cuatro modelos de detección (USAD, OmniAnomaly, GDN, TranAD).
 
-## Arquitectura General
+El objeto de estudio no es el software del banco: es **la serie temporal que produce**.
 
-El sistema se organiza en **zonas de disponibilidad** independientes, cada una con su propia malla de servicios, pipeline de datos y almacenamiento local. Una capa de infraestructura compartida (HDFS, Trino, Redis Global) unifica la consulta y el monitoreo.
+---
 
-Ver diagramas detallados en [`Arch_Diagram.md`](Arch_Diagram.md).
+## 1. Las dos versiones
 
-### Flujo de Datos
+Este repositorio contiene dos bancos. No son alternativas: el v2 sucede al v1 y el v1 se
+conserva porque los artefactos de la Fase 1 lo describen y deben poder reproducirse.
 
-1. **Generacion de Trafico** (`tests/mock-client`): Un generador composable con 3 modos (personas, temporal, anomalias) envia requests al sistema a traves del main gateway.
-2. **Enrutamiento** (`main-gateway` + `zone-gateway`): nginx enruta por zona y por app hacia los proxies Envoy.
-3. **Patron Sidecar** (`server-mesh`): Cada app corre junto a un proxy Envoy (ingress/egress) y un colector Fluent Bit. Envoy intercepta el trafico, inyecta headers de trazabilidad (`X-CONSUMER-ID`, `x-resource-id`) via filtros Lua, y genera access logs en JSON.
-4. **Recoleccion de Logs** (`Fluent Bit`): Consume los access logs de Envoy y los envia al broker Kafka de la zona.
-5. **Broker de Mensajeria** (`Kafka KRaft`): Un broker por zona recibe las trazas en el topico `envoy-logs`. Desacopla productores de consumidores.
-6. **Procesamiento en Streaming** (`Spark Structured Streaming`): Se suscribe al topico Kafka, procesa en micro-lotes y escribe en dos destinos:
-   - **HDFS**: Archivos Parquet particionados por `zona/year/month/day/hour`
-   - **Redis Global**: Streams en tiempo real (`trazas:stream:zona-N`)
-7. **Almacenamiento Distribuido** (`Hadoop HDFS`): NameNode centralizado + un DataNode por zona, con topologia rack-aware.
-8. **Consulta Federada** (`Trino` + `Hive Metastore`): Motor SQL distribuido sobre los datos en HDFS. Un sincronizador de particiones mantiene los metadatos actualizados.
-9. **Monitoreo** (`Grafana`): Dashboards en tiempo real conectados a Redis Streams y Trino.
+| | `banco-v1/` | `banco-v2/` |
+|---|---|---|
+| Orquestación | Docker Compose | Kubernetes (k3s) + Helm |
+| Topología | 3 zonas × 4 apps, fija | N arquitecturas declaradas, arbitrarias |
+| Capa de datos | HDFS + Hive + Trino + Spark | ClickHouse |
+| Comportamiento | `SCENARIO` + `setTimeout` | trabajo real de CPU/memoria/red |
+| Estado | **congelado** — no se mantiene | **activo** |
 
-## Aplicaciones y Escenarios
+`banco-v1/` está congelado a propósito. Sus imágenes conservan defectos conocidos (manejo de
+SIGTERM) y su capa de datos consumía 3 910 Mi para gestionar 29,8 MB de datos — la razón de
+134 : 1 que motivó la migración. Se conserva como referencia reproducible, no como banco
+utilizable.
 
-Las aplicaciones se definen de forma declarativa en **manifiestos JSON** (`zona-deploy/zones/zone*.json`). Cada manifiesto especifica las apps de la zona, su escenario de comportamiento y sus llamadas downstream:
+`docs/` es común a las dos: el plan de trabajo, sus artefactos y su bitácora.
+
+```
+banco-v1/          congelado — Compose, HDFS/Hive/Trino/Spark
+banco-v2/          activo
+  apps/generic-app/    el motor de comportamiento (Node)
+  trafico/             generador de tráfico (Python)
+  k8s/
+    arquitecturas/     manifiestos declarativos: arq-a.json, arq-b.json
+    charts/            chart de Helm parametrizado por manifiesto
+    base/              piso global: gateway, Kafka, ClickHouse, Grafana
+    scripts/           desplegar · destruir · verificar-e2e · importar-imagenes
+  tools/banco-metrics/ instrumentación del host y modelo de capacidad
+  capa-datos/          bakeoff de motores de almacenamiento (histórico)
+docs/plan-trabajo/ el plan, 8 fases, con bitácora y artefactos
+```
+
+---
+
+## 2. Cómo funciona
+
+### La cadena
+
+```
+generador ──► nginx ──► Envoy (sidecar) ──► generic-app ──► Envoy ──► ...
+                                │                              │
+                                └── access.log JSON ──► Fluent Bit ──► Kafka
+                                                                        │
+                                       Grafana ◄── ClickHouse ◄── vista materializada
+```
+
+Cada salto escribe **una fila**. Una transacción que atraviesa cuatro servicios produce
+cuatro filas con el mismo `id_transaccion`. Ese cociente —*saltos por transacción*— es una
+propiedad de la topología y forma parte del vector de complejidad.
+
+### Una arquitectura se declara, no se programa
 
 ```json
 {
-  "apps": [
-    {
-      "name": "catalog-api",
-      "scenario": "NORMAL",
-      "downstream_calls": [
-        { "target": "orders-api", "path": "/orders-api/checkout", "probability": 0.4 }
-      ]
-    }
+  "id": "b", "nodos": [
+    { "nombre": "edge-api", "tipo": "stateless-service", "entrada": 1.0,
+      "carga":   { "media": 0.9, "sigma": 0.22 },
+      "umbral":  { "cpu": "200m", "en_vuelo": 25, "deadline_ms": 4000 },
+      "memoria": { "residente_mb": 8, "toque_kb_media": 64, "toque_kb_sigma": 16 },
+      "red":     { "resp_bytes_media": 380, "resp_bytes_sigma": 90 },
+      "politica_dependencia": "parcial",
+      "downstream": [ { "target": "pricing-api", "probabilidad": 1.0, "timeout_ms": 3000 } ] }
   ]
 }
 ```
 
-### Escenarios de Comportamiento
+`manifiesto-a-values.py` traduce eso a `values.yaml`; Helm despliega el namespace completo.
+Añadir una arquitectura es escribir un JSON, no tocar código.
 
-Cada app se despliega con un modo `SCENARIO` que simula condiciones operativas distintas:
+### El comportamiento emerge, no se configura
 
-| Escenario | Comportamiento |
-|-----------|---------------|
-| `NORMAL` | Latencia estandar (100-300ms), tasa de error baja (5%) |
-| `DEGRADED` | Alta latencia (+3s por solicitud) |
-| `CHAOS` | 50% de probabilidad de error 500, latencia minima |
-| `BURSTY` | Picos intermitentes de latencia (10% chance de +5s) |
+Un nodo **no declara latencia ni tasa de error**. Declara cuánto recurso consume una petición
+—un peso de carga adimensional, muestreado de una normal— y cuáles son sus umbrales. La
+latencia y el error son *consecuencia* de ese trabajo real contra esos umbrales.
 
-### Llamadas Inter-Servicio
+Es un requisito explícito del diseño (Fase 4 §0): las fallas se generan a partir de
+comportamientos parametrizables de CPU, memoria, I/O y red, no como estado uniforme de un
+componente. Por eso `SCENARIO`, `ERROR_RATE` y `LATENCY_BASE` **no existen** en el v2; el
+traductor de manifiestos rechaza `scenario` con un error explícito.
 
-Las apps realizan llamadas downstream a traves del proxy Envoy egress (puerto 9001), que inyecta automaticamente el header `X-CONSUMER-ID` con el nombre del servicio origen. Esto permite trazar cadenas de llamadas completas (ej. `catalog-api -> orders-api -> payments-api -> auth-api`).
+Seis mecanismos producen error:
 
-## Generador de Trafico Composable
+| | mecanismo | señal observable |
+|---|---|---|
+| A | shedding por saturación | `503` + cabecera `X-Shed` |
+| B | timeout por arista | el llamador ve fallar la dependencia |
+| C | deadline propio de la petición | `503` con `transcurrido_ms` |
+| D | política de propagación | `estricta` → 503 · `parcial` → **200 degradado** |
+| E | residente de memoria | presión contra `limits.memory` |
+| — | 4xx del cliente | peticiones malformadas del generador |
 
-El componente `tests/mock-client` implementa un generador de trafico con 3 modos independientes que pueden activarse en cualquier combinacion:
+El mecanismo D es el más interesante para la tesis: un servicio con política `parcial` cuya
+dependencia falla responde **200 OK con un cuerpo pequeño**. El código de estado no delata
+nada. Es una *falla gris* real, y es la clase de anomalía que separa a los modelos.
 
-### Modo 1: Personas (State Machine)
+### El ciclo diario
 
-Simula usuarios con comportamiento realista mediante maquinas de estados:
+`TIME_ACCELERATION=300` — 300 s de reloj por hora simulada, así que **un día simulado dura
+2 h**. El volumen recorre dos órdenes de magnitud entre el valle y el pico, y la tasa de error
+sube y baja con él: nace de la cola de la distribución de carga chocando contra el umbral, no
+de una constante.
 
 ```
-IDLE -> BROWSING -> SELECTING -> CHECKOUT -> VALIDATING -> DONE
+  20:15    84 filas   0 %      p95  195 ms   ← madrugada
+  21:00  6 418        0,81 %        1 179    ← pico
+  22:10   102         0 %            216     ← noche
 ```
 
-| Tipo | Distribucion | Patron |
-|------|-------------|--------|
-| `casual` | 50% | Navega mucho, rara vez compra |
-| `power` | 20% | Va directo al checkout |
-| `window` | 30% | Navega bastante, casi nunca compra |
+**No hay ciclo semanal todavía** (`DAILY_CURVE` es `% 24`). Es la tarea T-213 y bloquea las
+escalas «jornada» y «semana» del ventaneo de Fase 5.
 
-Cada persona elige una zona al azar, genera un `X-CONSUMER-ID` unico (`user-casual-a1b2c3d4`) y transiciona entre estados con probabilidades configurables.
+---
 
-### Modo 2: Temporal
+## 3. Puesta en marcha
 
-Reloj simulado acelerado que modula el volumen de trafico siguiendo una curva diaria:
-
-- **Noche** (00-05h): 10% del trafico
-- **Manana** (05-12h): Rampa de 10% a 100%
-- **Pico** (12-13h): 100% del trafico
-- **Tarde** (13-20h): 80% declinando a 30%
-- **Noche** (20-24h): 30% a 10%
-
-Soporta eventos overlay como `flash_sale` (spike 10x) y `maintenance` (trafico ~0).
-
-### Modo 3: Anomalias
-
-Perfiles de estres dirigidos que corren de forma independiente:
-
-| Perfil | Descripcion |
-|--------|------------|
-| `cascade_failure` | Inunda un app para provocar fallas en cadena |
-| `zone_brownout` | Rampa gradual de requests a una zona |
-| `scanner_attack` | Probes rapidos a rutas inexistentes (404s) |
-| `ddos` | Rafaga masiva a un endpoint especifico |
-
-### Configuracion
+Requiere k3s corriendo, Helm y las imágenes propias construidas en Docker.
 
 ```bash
-# Iniciar con personas y patron temporal
-cd tests/mock-client
-MODES=personas,temporal docker compose up -d --build
+# 1. construir las imágenes propias
+docker build -t generic-app:2.0            banco-v2/apps/generic-app
+docker build -t mock-traffic-generator:2.0 banco-v2/trafico
 
-# Con anomalias configuradas
-ANOMALY_PROFILES='[{"type":"cascade_failure","target_zone":"zone1","target_app":"catalog-api","concurrency":50,"duration_seconds":120}]' \
-MODES=personas,temporal,anomaly docker compose up -d --build
+# 2. importarlas al almacén de containerd de k3s (requiere root)
+sudo banco-v2/k8s/scripts/importar-imagenes.sh generic-app:2.0 mock-traffic-generator:2.0
 
-# Detener
-docker compose down
+# 3. desplegar piso global + arquitecturas
+banco-v2/k8s/scripts/desplegar.sh a b
+
+# 4. verificar de punta a punta
+banco-v2/k8s/scripts/verificar-e2e.sh        # 39 comprobaciones
+
+# destruir
+banco-v2/k8s/scripts/destruir.sh
 ```
 
-Variables de entorno disponibles:
+`desplegar.sh` comprueba el presupuesto de RAM **antes** de desplegar y aborta si no cabe. El
+`values-<id>.yaml` se regenera desde el manifiesto en cada despliegue: el manifiesto es la
+fuente, el values un artefacto derivado que no se edita a mano.
 
-| Variable | Default | Descripcion |
-|----------|---------|-------------|
-| `MODES` | `personas,temporal` | Modos activos (comma-separated) |
-| `PERSONA_POOL_SIZE` | `10` | Pool base de personas concurrentes |
-| `PERSONA_MIX` | `casual:0.5,power:0.2,window:0.3` | Distribucion de tipos |
-| `REQUEST_INTERVAL` | `0.5` | Intervalo base entre requests (s) |
-| `TIME_ACCELERATION` | `300` | Segundos reales por hora simulada |
-| `TEMPORAL_EVENTS` | `[]` | JSON de eventos overlay |
-| `ANOMALY_PROFILES` | `[]` | JSON de perfiles de anomalia |
-
-## Estructura del Proyecto
-
-```
-DockerSidecars/
-├── hadoop-cluster/          # HDFS NameNode
-│   └── hadoop-image/        # Imagen base Hadoop 3.2.1
-├── hadoop-config/           # topology-mapping.csv, scripts
-├── hive-config/             # Configuracion de Hive Metastore
-├── main-gateway/            # nginx principal (puerto 81)
-│   └── confs/               # Configs de zona generadas dinamicamente
-├── monitoring/              # Grafana OSS + datasources
-│   └── grafana/
-├── redis-streaming/         # Redis Global (Streams tiempo real)
-├── compactor/               # Compactador de small files HDFS (cron cada 6h)
-│   ├── compactor.py         # Spark job: consolida parquets por particion
-│   ├── Dockerfile           # PySpark + cron
-│   └── docker-compose.yml
-├── sql/                     # Scripts SQL de creacion de tablas
-├── tracer_api/              # Flask API para consulta de trazas
-│   └── app/
-├── trino-sql/               # Trino Coordinator + Workers + Hive
-│   ├── trino-config/
-│   └── synchronizer/        # Sincronizador de particiones
-├── tests/
-│   └── mock-client/         # Generador de trafico composable
-├── zona-deploy/             # Orquestacion de zonas
-│   ├── zones/               # Manifiestos JSON (zone1.json, ...)
-│   ├── server-mesh/         # Patron sidecar (App + Envoy + FluentBit)
-│   │   ├── apps/generic-app/  # App Node.js generica
-│   │   └── commons/           # envoy.yaml.template, fluent-bit.conf
-│   ├── streaming-kafka/     # Kafka KRaft por zona
-│   ├── spark-streaming-app/ # Spark Structured Streaming
-│   ├── redis-streaming/     # Redis por zona
-│   ├── datanode/            # DataNode HDFS por zona
-│   ├── zone-gateway/        # nginx por zona (generado)
-│   ├── deploy-zone.sh       # Despliegue declarativo por manifiesto
-│   └── destroy-zone.sh      # Destruccion limpia con cleanup
-├── recover.sh               # Recuperacion automatica post-crash del host
-├── queries.txt              # Queries Grafana optimizadas con partition pruning
-└── Arch_Diagram.md          # Diagramas de arquitectura (Mermaid)
-```
-
-## Prerrequisitos
-
-- Docker y Docker Compose
-- `jq` (para parseo de manifiestos JSON)
-- `envsubst` (para renderizado de templates)
-- Recursos: se recomiendan +8GB de RAM asignados a Docker
-
-## Como Empezar
-
-### Paso 1: Levantar Infraestructura Base
+### Consultar
 
 ```bash
-# HDFS NameNode
-cd hadoop-cluster && docker compose up -d && cd ..
-
-# Main Gateway
-cd main-gateway && docker compose up -d && cd ..
-
-# Redis Global
-cd redis-streaming && docker compose up -d && cd ..
-
-# Trino + Hive Metastore
-cd trino-sql && docker compose up -d && cd ..
-
-# Monitoring (Grafana)
-cd monitoring && docker compose up -d && cd ..
+kubectl exec -n banco-base deploy/clickhouse -- clickhouse-client -q \
+  "SELECT zona, count(), round(count()/uniqExact(id_transaccion),3) AS saltos
+   FROM banco.trazas GROUP BY zona"
 ```
 
-### Paso 2: Desplegar Zonas con Manifiestos
+Tres tablas: `banco.trazas` (una fila por salto), `banco.series` (salida del ventaneo de
+Fase 5) y `banco.datasets` (catálogo de datasets versionados).
 
-Cada zona se despliega de forma declarativa pasando un manifiesto JSON:
+---
 
-```bash
-cd zona-deploy/
+## 4. Estado medido
 
-# Zona 1: catalog(NORMAL) -> orders(DEGRADED) -> payments(CHAOS) -> auth(BURSTY)
-./deploy-zone.sh zone1 zones/zone1.json
+Verificado el 2026-09-09 sobre 3 días de captura continua sin intervención.
 
-# Zona 2: escenarios distintos
-./deploy-zone.sh zone2 zones/zone2.json
+| | |
+|---|---|
+| Comprobaciones de punta a punta | **39 OK, 0 fallos** |
+| Corpus | 2 565 153 filas · 3 días continuos |
+| Ritmo | **~810 000 filas/día** · ~284 000 transacciones/día |
+| Arquitecturas desplegadas | 2 (A cadena lineal, B fan-out/fan-in con estado compartido) |
+| Saltos/transacción | a = **1,73** (predicho 1,736) · b = **3,96** (predicho 4,000) |
+| Tasa de error | 0 % en el valle → **0,81 %** en el pico |
+| Pods | 28 Running · 0 reinicios en la malla |
+| Host | CPU 24 % · memoria 61 % de 15 GiB |
 
-# Zona 3
-./deploy-zone.sh zone3 zones/zone3.json
-```
+El error del modelo analítico de saltos frente a lo medido es de **−0,3 % y −0,9 %** sobre
+medio millón de transacciones: la topología declarada predice la serie que produce.
 
-El script `deploy-zone.sh` automaticamente:
-1. Crea la red de zona (`zone_N_net`)
-2. Registra el DataNode en la topologia HDFS
-3. Despliega Kafka, Redis y DataNode
-4. Renderiza la configuracion de Envoy desde el template
-5. Despliega las apps definidas en el manifiesto con sus sidecars
-6. Genera y levanta el zone gateway (nginx)
-7. Registra la zona en el main gateway
-8. Inicia Spark Structured Streaming
+### Versiones fijadas
 
-### Paso 3: Iniciar Generador de Trafico
+Ninguna imagen desplegada lleva etiqueta flotante, y `verificar-e2e.sh` lo vigila.
 
-```bash
-cd tests/mock-client
-docker compose up -d --build
-```
+`k3s v1.36.2` · `Helm v3.21.4` · `ClickHouse 25.8` · `Chaos Mesh 2.8.4` ·
+`apache/kafka:4.3.1` · `redis:7.4.11-alpine` · `nginx:1.31.4-alpine` · `Grafana 13.0.2` ·
+`Envoy 1.35.3` · `Node 18`
 
-### Paso 4: Consultar Datos
+---
 
-```bash
-# Via Trino (datos historicos en HDFS)
-docker exec -it trino trino --execute \
-  "SELECT id_consumer, count(*) FROM hive.default.trazas_logs_v5 GROUP BY id_consumer ORDER BY 2 DESC LIMIT 10"
+## 5. Dónde seguir
 
-# Via Grafana (tiempo real)
-# Acceder a http://localhost:3000 (admin/admin)
-```
+El estado exacto de ejecución vive en **`docs/plan-trabajo/ESTADO-ACTUAL.md`**. La evaluación
+por fase y lo que falta en cada una está en **`docs/plan-trabajo/14-evaluacion-por-fase.md`**.
+Las decisiones abiertas, los errores conocidos y las mejoras propuestas, en
+**`docs/plan-trabajo/15-registro-abierto.md`**.
 
-## Detener el Entorno
+Tres cosas hay que cerrar **antes** de la captura definitiva, porque las tres cambian la forma
+de lo que se captura:
 
-```bash
-# Detener trafico
-cd tests/mock-client && docker compose down
+1. **T-038** — repartir la presión. Hoy un solo nodo (`pricing-api`) concentra toda la señal
+   de error y los otros siete tienen cero.
+2. **T-213** — el ciclo semanal, que hoy no existe.
+3. **Cardinalidad de `endpoint`** — 9 196 de 9 212 valores distintos son paths malformados
+   irrepetibles. Rompe la granularidad por endpoint de Fase 5.
 
-# Destruir una zona
-cd zona-deploy/
-./destroy-zone.sh zone1
+---
 
-# El script limpia: containers, redes, checkpoints HDFS, topologia
-```
+## 6. Restricción de proceso
 
-## Compactador HDFS
-
-Spark Structured Streaming genera un archivo parquet por micro-batch (cada 2 minutos), lo que produce miles de small files (~6KB cada uno). El compactador consolida estos archivos en uno solo por particion hora, reduciendo el overhead de I/O en Trino.
-
-```bash
-# El compactador corre automaticamente cada 6 horas via cron
-cd compactor && docker compose up -d
-
-# Ejecucion manual
-docker exec hdfs-compactor-cron spark-submit --master 'local[*]' /app/compactor.py --recent 6
-
-# Opciones disponibles
-spark-submit compactor.py                    # Compactar todas las particiones
-spark-submit compactor.py --date 2026-04-02  # Compactar un dia especifico
-spark-submit compactor.py --yesterday        # Compactar el dia anterior
-spark-submit compactor.py --recent 6         # Compactar las ultimas 6 horas (excluyendo la actual)
-```
-
-El compactor tambien realiza backfill de campos derivados (`consumer_type`, `source_zone`, `source_service`) para trazas legacy que no los tengan.
-
-## Recuperacion Post-Crash
-
-El script `recover.sh` automatiza la recuperacion del sistema tras un apagado abrupto del host:
-
-```bash
-./recover.sh
-```
-
-Fases de recuperacion:
-1. Reinicia todos los contenedores detenidos
-2. Espera a que el NameNode responda
-3. Desactiva Safe Mode de HDFS
-4. Valida y re-registra DataNodes (deteccion dinamica de zonas)
-5. Detecta y elimina bloques corruptos (checkpoints y datos)
-6. Reinicia Spark processors (para recrear checkpoints)
-7. Reinicia y valida Trino (sincroniza metadata Hive, ejecuta query de validacion)
-8. Recarga nginx del main gateway
-
-## Optimizaciones de Rendimiento
-
-### Trino
-- `optimize_hash_generation=true`: precomputo de hashes para distribución y agregaciones
-- Metadata cache de Hive Metastore (TTL 10m, refresh 5m)
-- Parquet column name matching habilitado
-
-### Queries Grafana
-Las consultas en `queries.txt` incluyen un filtro de particion que habilita partition pruning en Trino:
-```sql
-WHERE year * 10000 + month * 100 + day
-      BETWEEN ${__from:date:YYYY} * 10000 + ${__from:date:M} * 100 + ${__from:date:D}
-          AND ${__to:date:YYYY} * 10000 + ${__to:date:M} * 100 + ${__to:date:D}
-  AND $__timeFilter(event_timestamp)
-```
-Esto permite a Trino descartar particiones fuera del rango temporal sin abrir archivos.
-
-### Spark Streaming
-Los streams HDFS y Redis se monitorean de forma independiente: si el stream de Redis falla, solo se reinicia Redis sin afectar la escritura a HDFS, evitando la generacion excesiva de small files.
-
-## Redes
-
-| Red | Tipo | Proposito |
-|-----|------|-----------|
-| `hdfs-backbone` | Bridge, persistente | Conecta NameNode, DataNodes, Spark, Trino, Redis Global |
-| `main_gateway_net` | Bridge, persistente | Conecta main gateway, zone gateways, traffic generator |
-| `zone_N_net` | Bridge, por zona | Conecta apps/envoy, Kafka, Spark, DataNode de cada zona |
-| `{zone}-{app}_internal_net` | Bridge, por app | Aislamiento interno: App + Envoy + FluentBit (pod) |
+**No se hace `git commit` salvo petición explícita.** El historial de este repositorio es
+parte del registro de la tesis y no se escribe por iniciativa de un agente.

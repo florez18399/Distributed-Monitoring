@@ -1,0 +1,15 @@
+{
+  "motor": "ClickHouse 24.8.14.39",
+  "imagen_MB": 807,
+  "rss_arranque_MiB": 526.3,
+  "rss_tras_ingesta_MiB": 696.1,
+  "rss_estable_MiB": 335.8,
+  "rss_pico_G7_MiB": 579.9,
+  "ingesta_s": 0.63,
+  "filas": 497813,
+  "disco_MiB": 29.89,
+  "doradas_ms": {"G1":97,"G2":201,"G3":175,"G4":138,"G5":118,"G6":180,"G7":280,"G8":210},
+  "doradas_total_ms": 1399,
+  "doradas_correctas": "8/8",
+  "notas": "G7 (la que mato a los workers de Trino) sobrevive con pico de 580 MiB. Requiere Nullable(String) en id_consumer: 123 filas lo tienen NULL y un String no-nullable las convierte silenciosamente en cadena vacia."
+}

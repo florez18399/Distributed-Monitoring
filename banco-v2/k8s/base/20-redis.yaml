@@ -1,0 +1,54 @@
+# =============================================================================
+# global-redis
+#
+# Vivia DENTRO de 30-trino.yaml por acoplamiento accidental, y se fue con el al
+# retirar Trino (2026-08-26). Se restaura en su propio fichero, que es donde
+# debio estar siempre.
+#
+# AVISO DE ALCANCE: Redis ya NO forma parte de la ruta de trazas. Su unico
+# escritor era `stream-writer.py` (Spark), y su unico lector era `banco-metrics`
+# haciendo XLEN — es decir, el stream `trazas:stream:<zona>` no tenia ningun
+# consumidor funcional. Existia porque Trino era demasiado lento para los
+# paneles en vivo; ClickHouse responde la consulta G1 en ~100 ms y no necesita
+# esa cache.
+#
+# Se conserva porque la tipologia de nodos de Fase 3 §3.2 declara un `kind:
+# cache`, y esta es su implementacion. Si Fase 3 decide no usarlo, este fichero
+# se borra entero y el piso global baja otros 32 Mi.
+# =============================================================================
+apiVersion: v1
+kind: Service
+metadata: { name: global-redis, namespace: banco-base }
+spec:
+  selector: { app: global-redis }
+  ports: [ { port: 6379 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: global-redis, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: global-redis } }
+  template:
+    metadata: { labels: { app: global-redis, kind: cache } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.4.11-alpine
+          imagePullPolicy: IfNotPresent
+          # CORREGIDO 2026-08-26: `--maxmemory 512mb` contra un `limits.memory`
+          # de 64Mi. Redis creia disponer de ocho veces su cgroup, asi que el
+          # kernel lo habria matado mucho antes de que su politica de desalojo
+          # llegara a activarse. Nunca se manifesto porque el uso real medido
+          # es de 14 Mi — es decir, era una bomba sin cebar. Ahora el techo
+          # interno (48 mb) queda POR DEBAJO del externo (64 Mi), que es el
+          # mismo patron aplicado a ClickHouse: fallar de forma legible.
+          args: ["redis-server","--appendonly","yes","--maxmemory","48mb","--maxmemory-policy","allkeys-lru"]
+          ports: [ { containerPort: 6379 } ]
+          resources:
+            requests: { memory: "32Mi", cpu: "10m" }
+            limits:   { memory: "64Mi" }
+          readinessProbe:
+            exec: { command: ["redis-cli","ping"] }
+            initialDelaySeconds: 5
+            periodSeconds: 10

@@ -1,0 +1,91 @@
+# Valores por defecto. Cada arquitectura concreta aporta su propio values-<x>.yaml,
+# generado desde su manifiesto declarativo por k8s/scripts/manifiesto-a-values.py.
+
+arquitectura:
+  # Identificador corto; prefija los nombres de recurso y etiqueta las trazas.
+  id: a
+  gateway:
+    nombre: api-gateway
+    puerto: 80
+  # Nodos de la malla. `kind` sigue la tipologia de Fase 3 §3.2.
+  nodos: []
+    # - nombre: catalog-api
+    #   kind: stateless-service
+    #   scenario: NORMAL
+    #   downstream:
+    #     - { target: orders-api, path: /orders-api/checkout, probability: 0.4 }
+
+# Pipeline de ingesta propio de esta arquitectura (INFRA_POR_ZONA del modelo de
+# capacidad). Ponerlo en false hace que la arquitectura use el de otra, lo que
+# ahorra ~784 Mi pero las acopla entre si — decision abierta, ver T-708.
+# (Eran ~1920 Mi hasta que la retirada de Spark y del DataNode redujo el termino.)
+ingesta:
+  kafka:
+    enabled: true
+    topic: envoy-logs
+  clickhouse:
+    # Cablea el topic de esta arquitectura al ClickHouse del piso global
+    # (tabla Kafka + vista materializada). Sustituye a `spark`, retirado
+    # 2026-08-26 por T-CD4: no hacia ninguna operacion con estado.
+    enabled: true
+  consumerTest:
+    # Un solo consumer-test en todo el banco (recorte D aprobado 2026-08-23).
+    enabled: true
+
+# Piso global al que se conecta esta arquitectura.
+base:
+  namespace: banco-base
+  gatewayPrincipal: main-api-gateway.banco-base.svc.cluster.local
+  clickhouse: clickhouse.banco-base.svc.cluster.local
+
+imagenes:
+  app:       { repo: generic-app,      tag: "2.0" }
+  envoy:     { repo: envoyproxy/envoy, tag: "v1.35.3" }
+  fluentbit: { repo: fluent/fluent-bit, tag: "2.2" }
+  nginx:     { repo: nginx,            tag: "1.31.4-alpine" }
+  kafka:      { repo: apache/kafka,                tag: "4.3.1" }
+  clickhouse: { repo: clickhouse/clickhouse-server, tag: "25.8" }
+  # Motor de los nodos `kind: cache`. Misma etiqueta fija que el global-redis
+  # del piso global (T-036: ninguna imagen del banco lleva etiqueta flotante).
+  redis:      { repo: redis,                        tag: "7.4.11-alpine" }
+
+# requests/limits derivados de medicion (dimensionamiento-recursos.md §2).
+# limits.cpu SE DECLARA desde D-2.3 (2026-09-05). La nota anterior —"se omite a
+# proposito: la cuota CFS anade latencia de cola indistinguible de una
+# inyectada"— era correcta cuando la latencia era ruido. Ahora la latencia es la
+# senal y la cuota CFS es el instrumento: sin techo de CPU no hay contencion que
+# emerja, porque un pod con 8 nucleos libres nunca encola.
+recursos:
+  app:       { reqMem: 64Mi,  limMem: 96Mi,   reqCpu: 10m, limCpu: 200m }
+  envoy:     { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
+  fluentbit: { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
+  gateway:   { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
+  kafka:     { reqMem: 656Mi, limMem: 896Mi,  reqCpu: 20m }
+  consumer:  { reqMem: 128Mi, limMem: 160Mi,  reqCpu: 10m }
+  # Nodo `cache` (arquitectura B). PROYECTADO, no medido: se toma de
+  # `global-redis`, cuyo uso real con la misma configuracion es de 14 Mi.
+  # Se sustituye por la medida real en T-027.
+  cache:     { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
+
+# --- D-2.3: defectos del motor de comportamiento ---
+# Sustituyen a SCENARIO/ERROR_RATE/LATENCY_*. `unidadMs` es la constante del
+# banco que da unidad absoluta al peso adimensional que declara cada nodo:
+# carga.media = 1.0 significa una unidad = unidadMs milisegundos de CPU.
+#
+# Punto de operacion: con limCpu 200m un pod dispone de 200 ms de CPU por
+# segundo; a 15 ms por peticion satura en ~13 req/s. El trafico nominal actual
+# ronda 1-3 req/s por servicio, asi que en el valle del ciclo diario el pod esta
+# ocioso y en el pico se acerca al codo. `maxEnVuelo` se CALIBRA contra eso
+# (paso 6 del orden acordado), no se calcula.
+motor:
+  unidadMs:       "15"
+  cargaMedia:     "1.0"
+  cargaSigma:     "0.25"
+  maxEnVuelo:     "32"
+  deadlineMs:     "4000"
+  politica:       "estricta"
+  residenteMb:    "8"
+  toqueKbMedia:   "64"
+  toqueKbSigma:   "16"
+  respBytesMedia: "420"
+  respBytesSigma: "90"

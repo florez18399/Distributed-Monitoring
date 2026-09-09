@@ -1,0 +1,67 @@
+{{- $a := .Values.arquitectura -}}
+{{- $img := .Values.imagenes -}}
+{{- $rec := .Values.recursos -}}
+# Nodos `cache` (Fase 3 §3.2): estado compartido de lectura/escritura concurrente
+# entre varios nodos de la MISMA arquitectura.
+#
+# Por que uno por arquitectura y no el `global-redis` del piso global, que ya
+# existe y seria gratis: porque el nodo `cache` es parte del OBJETO DE ESTUDIO,
+# no de la infraestructura. En Fase 4 es un blanco de inyeccion (contencion,
+# noisy neighbor, limplock). Compartirlo entre arquitecturas haria que un fallo
+# inyectado en una se manifestara en las demas — el mismo argumento por el que
+# el broker de Kafka tampoco se comparte (T-708). El `global-redis` sigue siendo
+# del piso global y sirve a otra cosa.
+#
+# Sin persistencia a proposito (`--save ""`, sin appendonly): es un cache, y que
+# sobreviva al reinicio cambiaria el estado inicial de un experimento repetido.
+{{- range $a.nodos }}
+{{- if ne (.kind | default "stateless-service") "cache" }}{{ continue }}{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .nombre }}
+  labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ .nombre }}, kind: cache }
+spec:
+  selector: { nodo: {{ .nombre }} }
+  ports: [ { name: redis, port: 6379, targetPort: 6379 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .nombre }}
+  labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ .nombre }}, kind: cache }
+spec:
+  replicas: 1
+  selector: { matchLabels: { nodo: {{ .nombre }} } }
+  template:
+    metadata:
+      labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ .nombre }}, kind: cache }
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: redis
+          image: {{ $img.redis.repo }}:{{ $img.redis.tag }}
+          imagePullPolicy: IfNotPresent
+          # El techo interno queda POR DEBAJO del del cgroup, igual que en
+          # `global-redis` y en ClickHouse: si el motor toca su propio limite
+          # devuelve un error legible; si toca el del cgroup, el kernel lo mata
+          # sin dejar rastro y en la traza es indistinguible de un fallo
+          # inyectado (leccion de T-031).
+          args:
+            - redis-server
+            - --save
+            - ""
+            - --maxmemory
+            - {{ .maxmemory | default "24mb" | quote }}
+            - --maxmemory-policy
+            - allkeys-lru
+          ports: [ { name: redis, containerPort: 6379 } ]
+          resources:
+            requests: { memory: {{ $rec.cache.reqMem }}, cpu: {{ $rec.cache.reqCpu }} }
+            limits:   { memory: {{ $rec.cache.limMem }} }
+          readinessProbe:
+            exec: { command: ["redis-cli","ping"] }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+{{- end }}

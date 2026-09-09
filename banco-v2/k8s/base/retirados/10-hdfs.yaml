@@ -1,0 +1,130 @@
+# HDFS: NameNode + DataNodes.
+#
+# Desviacion respecto a la v1, documentada a proposito:
+#   dfs.replication pasa de 3 a 1. Con una sola arquitectura hay un unico
+#   DataNode, y la politica `replace-datanode-on-failure=ALWAYS` de la v1
+#   haria FALLAR las escrituras al no poder cumplir el factor 3. La
+#   replicacion 3 sobre un unico disco fisico nunca dio tolerancia a fallo de
+#   disco (Fase 2 §2.0 hallazgo 4); si se quiere observar la caida de un
+#   DataNode como fenomeno (Fase 4), hay que subir replicas y replication
+#   juntos. Ver T-K1.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: hadoop-config, namespace: banco-base }
+data:
+  core-site.xml: |
+    <configuration>
+      <property><name>fs.defaultFS</name><value>hdfs://namenode:9000</value></property>
+    </configuration>
+  hdfs-site.xml: |
+    <configuration>
+      <property><name>dfs.replication</name><value>1</value></property>
+      <property><name>dfs.heartbeat.interval</name><value>3</value></property>
+      <property><name>dfs.namenode.heartbeat.recheck-interval</name><value>15000</value></property>
+      <property><name>dfs.client.block.write.replace-datanode-on-failure.policy</name><value>NEVER</value></property>
+      <property><name>dfs.namenode.name.dir</name><value>file:///data/namenode</value></property>
+      <property><name>dfs.datanode.data.dir</name><value>file:///data/datanode</value></property>
+      <property><name>dfs.namenode.rpc-bind-host</name><value>0.0.0.0</value></property>
+      <property><name>dfs.datanode.use.datanode.hostname</name><value>true</value></property>
+      <property><name>dfs.client.use.datanode.hostname</name><value>true</value></property>
+    </configuration>
+---
+apiVersion: v1
+kind: Service
+metadata: { name: namenode, namespace: banco-base }
+spec:
+  clusterIP: None
+  selector: { app: namenode }
+  ports:
+    - { name: rpc, port: 9000 }
+    - { name: http, port: 9870 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: namenode, namespace: banco-base }
+spec:
+  serviceName: namenode
+  replicas: 1
+  selector: { matchLabels: { app: namenode } }
+  template:
+    metadata: { labels: { app: namenode } }
+    spec:
+      # La JVM de Hadoop tarda en cerrar; 30 s por defecto no bastaban en la v1
+      # (salida 137). Ver bitacora de migracion §5.1.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: namenode
+          image: hadoop-base:3.2.1
+          imagePullPolicy: IfNotPresent
+          env: [ { name: HADOOP_CONF_DIR, value: /etc/hadoop/custom } ]
+          command: ["bash","-c"]
+          args:
+            - |
+              /etc/init.d/ssh start
+              if [ ! -d /data/namenode/current ]; then
+                hdfs namenode -format -nonInteractive
+              fi
+              exec hdfs namenode
+          ports: [ { containerPort: 9000 }, { containerPort: 9870 } ]
+          # requests/limits derivados de medicion (dimensionamiento §2).
+          resources:
+            requests: { memory: "496Mi", cpu: "10m" }
+            limits:   { memory: "704Mi" }
+          readinessProbe:
+            httpGet: { path: /, port: 9870 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts:
+            - { name: data, mountPath: /data/namenode }
+            - { name: conf, mountPath: /etc/hadoop/custom }
+      volumes:
+        - name: conf
+          configMap: { name: hadoop-config }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: datanode, namespace: banco-base }
+spec:
+  clusterIP: None
+  selector: { app: datanode }
+  ports: [ { name: data, port: 9866 }, { name: http, port: 9864 } ]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: datanode, namespace: banco-base }
+spec:
+  serviceName: datanode
+  # Una replica por arquitectura desplegada (INFRA_POR_ZONA del modelo de
+  # capacidad). Con una sola arquitectura: 1.
+  replicas: 1
+  selector: { matchLabels: { app: datanode } }
+  template:
+    metadata: { labels: { app: datanode } }
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: datanode
+          image: hadoop-base:3.2.1
+          imagePullPolicy: IfNotPresent
+          env: [ { name: HADOOP_CONF_DIR, value: /etc/hadoop/custom } ]
+          command: ["bash","-c","/etc/init.d/ssh start && exec hdfs datanode"]
+          ports: [ { containerPort: 9866 }, { containerPort: 9864 } ]
+          resources:
+            requests: { memory: "416Mi", cpu: "10m" }
+            limits:   { memory: "576Mi" }
+          volumeMounts:
+            - { name: data, mountPath: /data/datanode }
+            - { name: conf, mountPath: /etc/hadoop/custom }
+      volumes:
+        - name: conf
+          configMap: { name: hadoop-config }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 40Gi } }

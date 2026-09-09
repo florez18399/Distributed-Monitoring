@@ -1,0 +1,177 @@
+{{- $a := .Values.arquitectura -}}
+{{- $img := .Values.imagenes -}}
+{{- $rec := .Values.recursos -}}
+{{- $mot := .Values.motor -}}
+# La malla de aplicaciones. Cada nodo `stateless-service` es UN pod con tres
+# contenedores (core + Envoy + Fluent Bit) que comparten localhost y un
+# emptyDir para el access.log. En la v1 esto exigia una red Docker por
+# aplicacion; aqui es el modelo de pod nativo.
+#
+# Los nodos `cache` NO pasan por aqui: no hablan HTTP, no llevan sidecar y no
+# emiten trazas. Viven en 15-estado-compartido.yaml. Filtrarlos por `kind` en
+# vez de por nombre es lo que permite que la tipologia de §3.2 crezca sin tocar
+# esta plantilla.
+{{- range $a.nodos }}
+{{- if eq (.kind | default "stateless-service") "cache" }}{{ continue }}{{ end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .nombre }}
+  labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ .nombre }}, kind: {{ .kind | default "stateless-service" }} }
+spec:
+  selector: { nodo: {{ .nombre }} }
+  ports: [ { name: http, port: 8080, targetPort: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .nombre }}
+  labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ .nombre }}, kind: {{ .kind | default "stateless-service" }} }
+spec:
+  replicas: 1
+  selector: { matchLabels: { nodo: {{ .nombre }} } }
+  template:
+    metadata:
+      labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ .nombre }}, kind: {{ .kind | default "stateless-service" }} }
+    spec:
+      # 30 s basta: el drenado de generic-app termina en ~5,2 s medidos
+      # (bitacora de migracion §5.4). SHUTDOWN_DRAIN_DELAY + TIMEOUT < 30 s.
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: core
+          image: {{ $img.app.repo }}:{{ $img.app.tag }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: APP_NAME,    value: {{ .nombre | quote }} }
+            - { name: ZONE_ID,     value: {{ $a.id | quote }} }
+            - { name: APP_PATH,    value: "/{{ .nombre }}" }
+            # 8081, no 8080: en un pod los contenedores comparten network
+            # namespace, asi que el core y Envoy no pueden escuchar el mismo
+            # puerto. En Compose cada contenedor tenia su propia IP y ambos
+            # usaban 8080. Envoy conserva 8080 como puerto publico del pod.
+            - { name: PORT,        value: "8081" }
+            # --- D-2.3: el motor de comportamiento ---
+            # No hay SCENARIO. El nodo declara un PESO ADIMENSIONAL de carga y
+            # sus umbrales; la latencia es consecuencia del trabajo real contra
+            # esos umbrales. La unidad absoluta (UNIDAD_TRABAJO_MS) es una
+            # constante del banco, igual para todos, para que `carga.media` sea
+            # comparable entre servicios y arquitecturas.
+            - { name: UNIDAD_TRABAJO_MS, value: {{ $a.unidad_trabajo_ms | default $mot.unidadMs | quote }} }
+            - { name: CARGA_MEDIA,  value: {{ .carga_media  | default $mot.cargaMedia | quote }} }
+            - { name: CARGA_SIGMA,  value: {{ .carga_sigma  | default $mot.cargaSigma | quote }} }
+            # Mecanismo A — shedding. Se CALIBRA (codo del p95), no se calcula.
+            - { name: MAX_EN_VUELO, value: {{ .max_en_vuelo | default $mot.maxEnVuelo | quote }} }
+            # Mecanismo C — deadline propio, generoso: asi el servicio que falla
+            # escribe SU fila de error y el timeout del llamador (B) solo actua
+            # cuando ni este plazo se respeta.
+            - { name: DEADLINE_MS,  value: {{ .deadline_ms  | default $mot.deadlineMs | quote }} }
+            # Mecanismo D — politica de propagacion: estricta|parcial|tolerante.
+            - { name: POLITICA_DEPENDENCIA, value: {{ .politica_dependencia | default $mot.politica | quote }} }
+            # Mecanismo E — residente asignado al arrancar; por peticion solo se TOCA.
+            - { name: RESIDENTE_MB,   value: {{ .residente_mb   | default $mot.residenteMb | quote }} }
+            - { name: TOQUE_KB_MEDIA, value: {{ .toque_kb_media | default $mot.toqueKbMedia | quote }} }
+            - { name: TOQUE_KB_SIGMA, value: {{ .toque_kb_sigma | default $mot.toqueKbSigma | quote }} }
+            # Red: el tamano de respuesta tambien se sortea de una normal.
+            - { name: RESP_BYTES_MEDIA, value: {{ .resp_bytes_media | default $mot.respBytesMedia | quote }} }
+            - { name: RESP_BYTES_SIGMA, value: {{ .resp_bytes_sigma | default $mot.respBytesSigma | quote }} }
+            - { name: DOWNSTREAM_CALLS, value: {{ .downstream | default list | toJson | quote }} }
+            # `secuencial` (defecto) reproduce la cadena de la arquitectura A;
+            # `paralelo` emite el fan-out con join de la arquitectura B.
+            - { name: DOWNSTREAM_MODE,  value: {{ .modo_downstream | default "secuencial" | quote }} }
+            {{- if .estado_compartido }}
+            # Arista `shared-state` de §3.2. No es un salto HTTP: no aparece en
+            # el access.log de Envoy. Ver el comentario de index.js.
+            - { name: SHARED_STATE,     value: {{ .estado_compartido | toJson | quote }} }
+            {{- end }}
+            - { name: EGRESS_HOST, value: "127.0.0.1" }
+            - { name: EGRESS_PORT, value: "9001" }
+          ports: [ { name: core, containerPort: 8081 } ]
+          resources:
+            requests: { memory: {{ $rec.app.reqMem }}, cpu: {{ $rec.app.reqCpu }} }
+            # limits.cpu DEJA DE OMITIRSE (D-2.3). La nota anterior decia que la
+            # cuota CFS anade latencia, y era cierta cuando la latencia era
+            # ruido. Ahora la latencia es la senal: sin techo de CPU no hay
+            # contencion que emerja — un pod con 8 nucleos libres nunca encola.
+            # El techo por pod se elige de forma que la suma de una arquitectura
+            # no pueda saturar el nodo (presupuesto total por arquitectura, B1).
+            limits:   { memory: {{ $rec.app.limMem }}, cpu: {{ .umbral_cpu | default $rec.app.limCpu }} }
+          # Las sondas apuntan a rutas excluidas del motor de comportamiento
+          # (PROBE_PATHS en index.js). Si pasaran por el, un pod saturado
+          # fallaria su probe, el kubelet lo reiniciaria, y el orquestador
+          # estaria inyectando un fallo indistinguible en la traza del que se
+          # queria simular. Con shedding real el riesgo es MAYOR, no menor.
+          livenessProbe:
+            httpGet: { path: /{{ .nombre }}/api/health, port: 8081 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /{{ .nombre }}/api/ready, port: 8081 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+        - name: envoy
+          image: {{ $img.envoy.repo }}:{{ $img.envoy.tag }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: ENVOY_UID,    value: "0" }
+            - { name: ENVOY_GID,    value: "0" }
+            - { name: SERVICE_NAME, value: {{ .nombre | quote }} }
+            - { name: INSTANCE_ID,  value: "1" }
+            - { name: ZONE_ID,      value: {{ $a.id | quote }} }
+          ports: [ { name: http, containerPort: 8080 }, { name: egress, containerPort: 9001 } ]
+          resources:
+            requests: { memory: {{ $rec.envoy.reqMem }}, cpu: {{ $rec.envoy.reqCpu }} }
+            limits:   { memory: {{ $rec.envoy.limMem }} }
+          volumeMounts:
+            - { name: envoy-config, mountPath: /etc/envoy/envoy.yaml, subPath: envoy.yaml, readOnly: true }
+            - { name: logs,         mountPath: /var/log/envoy }
+        - name: fluentbit
+          image: {{ $img.fluentbit.repo }}:{{ $img.fluentbit.tag }}
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests: { memory: {{ $rec.fluentbit.reqMem }}, cpu: {{ $rec.fluentbit.reqCpu }} }
+            limits:   { memory: {{ $rec.fluentbit.limMem }} }
+          volumeMounts:
+            - { name: fluentbit-config, mountPath: /fluent-bit/etc/fluent-bit.conf, subPath: fluent-bit.conf, readOnly: true }
+            - { name: logs,             mountPath: /var/log/envoy, readOnly: true }
+      volumes:
+        - { name: envoy-config,     configMap: { name: envoy-config } }
+        - { name: fluentbit-config, configMap: { name: fluentbit-config } }
+        # Sustituye al volumen `shared-logs` de Compose. Al ser por pod, cada
+        # aplicacion tiene su propio access.log, igual que en la v1.
+        - { name: logs, emptyDir: {} }
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $a.gateway.nombre }}
+  labels: { arquitectura: {{ $a.id | quote }}, kind: gateway }
+spec:
+  selector: { nodo: {{ $a.gateway.nombre }} }
+  ports: [ { name: http, port: {{ $a.gateway.puerto }}, targetPort: {{ $a.gateway.puerto }} } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $a.gateway.nombre }}
+  labels: { arquitectura: {{ $a.id | quote }}, kind: gateway }
+spec:
+  replicas: 1
+  selector: { matchLabels: { nodo: {{ $a.gateway.nombre }} } }
+  template:
+    metadata:
+      labels: { arquitectura: {{ $a.id | quote }}, nodo: {{ $a.gateway.nombre }}, kind: gateway }
+    spec:
+      containers:
+        - name: nginx
+          image: {{ $img.nginx.repo }}:{{ $img.nginx.tag }}
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: {{ $a.gateway.puerto }} } ]
+          resources:
+            requests: { memory: {{ $rec.gateway.reqMem }}, cpu: {{ $rec.gateway.reqCpu }} }
+            limits:   { memory: {{ $rec.gateway.limMem }} }
+          volumeMounts:
+            - { name: cfg, mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true }
+      volumes:
+        - { name: cfg, configMap: { name: gateway-config } }

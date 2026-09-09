@@ -1,0 +1,16 @@
+# Namespaces del banco v2.
+#   banco-base : PISO_GLOBAL, existe una sola vez
+#   arq-a      : una arquitectura declarada (su ingesta + su malla)
+# Cada arquitectura adicional recibe su propio namespace, lo que reemplaza
+# el aislamiento por red Docker de la v1 (Fase 1 §1.2).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banco-base
+  labels: { banco: v2, capa: piso-global }
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arq-a
+  labels: { banco: v2, capa: arquitectura, arquitectura: a }

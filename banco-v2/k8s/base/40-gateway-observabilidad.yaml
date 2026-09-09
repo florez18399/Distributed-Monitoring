@@ -1,0 +1,265 @@
+# Gateway principal, Grafana, sincronizador de Hive y generador de trafico.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: main-gateway-config, namespace: banco-base }
+data:
+  nginx.conf: |
+    events { worker_connections 1024; }
+    http {
+        include       mime.types;
+        default_type  application/octet-stream;
+        sendfile        on;
+        keepalive_timeout  65;
+        server {
+            listen 81;
+            server_name localhost;
+            # El resolver de Docker (127.0.0.11) pasa a ser el de Kubernetes.
+            resolver kube-dns.kube-system.svc.cluster.local valid=10s;
+            location / {
+                return 200 "Main API Gateway Online";
+                add_header Content-Type text/plain;
+            }
+            include /etc/nginx/conf.d/*.conf;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            error_page 404 /404.json;
+            location = /404.json {
+                return 404 '{"error": "Zone resource not found or zone is inactive"}';
+                add_header Content-Type application/json;
+            }
+        }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: main-gateway-zonas, namespace: banco-base }
+data:
+  # Una entrada por arquitectura desplegada. El nombre del servicio es
+  # <gateway>.<namespace>.svc.cluster.local: el gateway principal vive en
+  # banco-base y las arquitecturas en su propio namespace.
+  #
+  # T-029 CERRADA (2026-08-31). El nombre ya NO tiene que encajar con ^zone\d+.
+  # Lo que declara que un conf es una arquitectura es el marcador de la primera
+  # linea, `# arquitectura: <ruta>`, no como se llame el fichero: por eso
+  # grafana.conf convive aqui sin recibir trafico de personas. El generador lee
+  # ese marcador y despues <ruta>.json en el directorio de manifiestos.
+  #
+  # El prefijo de ruta NO llega a las trazas: el `rewrite` lo quita antes de que
+  # la peticion salga hacia la arquitectura, asi que Envoy registra
+  # /catalog-api/products y no /arq-a/catalog-api/products. Renombrar zone1 ->
+  # arq-a no fractura el historico (comprobado sobre banco.trazas).
+  arq-a.conf: |
+    # arquitectura: arq-a
+    location /arq-a/ {
+        set $gw_a api-gateway.arq-a.svc.cluster.local;
+        rewrite ^/arq-a/(.*)$ /$1 break;
+        proxy_pass http://$gw_a:80;
+    }
+  arq-b.conf: |
+    # arquitectura: arq-b
+    location /arq-b/ {
+        set $gw_b api-gateway.arq-b.svc.cluster.local;
+        rewrite ^/arq-b/(.*)$ /$1 break;
+        proxy_pass http://$gw_b:80;
+    }
+  grafana.conf: |
+    location /grafana/ {
+        proxy_pass http://monitoring-grafana:3000/grafana/;
+        proxy_set_header Host $host;
+        proxy_http_version 1.1;
+    }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: main-api-gateway, namespace: banco-base }
+spec:
+  selector: { app: main-api-gateway }
+  ports: [ { port: 81, targetPort: 81 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: main-api-gateway, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: main-api-gateway } }
+  template:
+    metadata: { labels: { app: main-api-gateway } }
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.31.4-alpine
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 81 } ]
+          resources:
+            requests: { memory: "64Mi", cpu: "10m" }
+            limits:   { memory: "64Mi" }
+          volumeMounts:
+            - { name: cfg,   mountPath: /etc/nginx/nginx.conf, subPath: nginx.conf, readOnly: true }
+            - { name: zonas, mountPath: /etc/nginx/conf.d, readOnly: true }
+      volumes:
+        - { name: cfg,   configMap: { name: main-gateway-config } }
+        - { name: zonas, configMap: { name: main-gateway-zonas } }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: grafana-data, namespace: banco-base }
+spec:
+  accessModes: [ ReadWriteOnce ]
+  resources: { requests: { storage: 2Gi } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: grafana-datasources, namespace: banco-base }
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    # `deleteDatasources` retira el datasource de Trino de la BD de Grafana:
+    # el PVC es persistente, asi que sin esto sobreviviria al cambio de motor.
+    deleteDatasources:
+      - { name: Trino-HDFS, orgId: 1 }
+    datasources:
+      - name: ClickHouse
+        type: grafana-clickhouse-datasource
+        uid: clickhouse-uid
+        access: proxy
+        isDefault: true
+        jsonData:
+          host: clickhouse.banco-base.svc.cluster.local
+          port: 9000
+          protocol: native
+          secure: false
+          username: default
+          defaultDatabase: banco
+          defaultTable: trazas
+      - name: Redis-Global
+        type: redis-datasource
+        uid: redis-uid
+        url: redis://global-redis:6379
+        access: proxy
+        jsonData: { client: standalone, poolSize: 5, timeout: 10 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: monitoring-grafana, namespace: banco-base }
+spec:
+  selector: { app: grafana }
+  ports: [ { port: 3000 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: monitoring-grafana, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: grafana } }
+  template:
+    metadata: { labels: { app: grafana } }
+    spec:
+      containers:
+        - name: grafana
+          # Version FIJADA. Con `:latest` el banco no es reproducible: el 2026-08-25
+          # `latest` resolvia a 13.0.2, y nada garantiza que manana sea la misma.
+          image: grafana/grafana-oss:13.0.2
+          imagePullPolicy: IfNotPresent
+          env:
+            # GF_INSTALL_PLUGINS se elimina, pero NO por falta de internet: el
+            # 2026-08-26 se comprobo que el pod SI alcanza grafana.com (200) y que
+            # `grafana cli plugins install` descarga sin problema. La premisa
+            # "esta maquina no tiene salida a internet" de T-031 era FALSA.
+            # Se elimina porque descargar los plugins en CADA arranque hace el
+            # banco no reproducible y lo deja a merced de la red; los plugins se
+            # instalan UNA VEZ dentro del PVC (ver T-034, cerrado 2026-08-26).
+            - { name: GF_SECURITY_ADMIN_PASSWORD,  value: "admin" }
+            - { name: GF_USERS_ALLOW_SIGN_UP,      value: "false" }
+            - { name: GF_SERVER_SERVE_FROM_SUB_PATH, value: "true" }
+            - { name: GF_SERVER_ROOT_URL,          value: "http://localhost:81/grafana/" }
+            # El banco debe ser reproducible: nada de auto-actualizarse ni de
+            # reportar telemetria a grafana.com durante un experimento.
+            - { name: GF_ANALYTICS_REPORTING_ENABLED,          value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES,          value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES,   value: "false" }
+          ports: [ { containerPort: 3000 } ]
+          # MEDIDO 2026-08-25 (T-031). El conjunto de trabajo real de Grafana 13.0.2
+          # es de 374 Mi. Con el `limit` anterior de 224 Mi el runtime de Go no podia
+          # bajar del limite del cgroup y entraba en GC CONTINUO: 1713-2219m de CPU
+          # sostenidos, sin una sola linea de log, hasta morir con `exit 1` (50
+          # reinicios). Al subir el limite la CPU cayo a 5-7m: un factor de ~300.
+          #
+          # LECCION QUE VALE PARA TODO EL BANCO: un `limits.memory` demasiado
+          # ajustado NO se manifiesta como OOMKill, sino como quema sostenida de
+          # CPU. En las trazas eso es indistinguible de un fallo de agotamiento de
+          # CPU inyectado a proposito. Ver T-033.
+          #
+          # Derivacion segun la politica de dimensionamiento-recursos.md §5:
+          #   requests = p95 x 1,10 redondeado a 16 Mi  -> 374 x 1,10 = 411,4 -> 416
+          #   limits   = max x 1,50 redondeado a 32 Mi  -> 374 x 1,50 = 561,0 -> 576
+          resources:
+            requests: { memory: "416Mi", cpu: "10m" }
+            limits:   { memory: "576Mi" }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            # Provision declarativa de datasources. Vivia solo en
+            # monitoring/grafana/provisioning/ (herencia de Compose) y NUNCA se
+            # monto en Kubernetes: por eso, aun con los plugins instalados,
+            # Grafana no tenia ninguna fuente de datos configurada.
+            - { name: datasources, mountPath: /etc/grafana/provisioning/datasources }
+      volumes:
+        - name: datasources
+          configMap: { name: grafana-datasources }
+        - name: data
+          # Antes era emptyDir: la BD SQLite se perdia en cada reinicio y Grafana
+          # reejecutaba ~789 migraciones al arrancar. Ademas, sin persistencia no
+          # hay donde guardar los dashboards que la Fase 6 tiene que producir.
+          persistentVolumeClaim:
+            claimName: grafana-data
+---
+# RETIRADO 2026-08-26 (T-CD8). `hive-sync-service` existia solo para ejecutar
+# `CALL system.sync_partition_metadata(...)` porque el Hive Metastore no veia
+# las particiones nuevas que Spark escribia en HDFS. Sin Hive ni HDFS no tiene
+# objeto: ClickHouse gestiona sus propias particiones. Con el desaparece
+# tambien el "paso manual no documentado" que Fase 1 ya habia senalado.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mock-traffic-generator, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: mock-traffic-generator } }
+  template:
+    metadata: { labels: { app: mock-traffic-generator } }
+    spec:
+      # Ya drena en ~121 ms tras la correccion de SIGTERM (bitacora §5.4).
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: generador
+          image: mock-traffic-generator:2.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: GATEWAY_URL,       value: "http://main-api-gateway:81" }
+            - { name: CONF_DIR,          value: "/confs" }
+            - { name: ZONE_MANIFEST_DIR, value: "/zones" }
+            - { name: REQUEST_INTERVAL,  value: "0.5" }
+            - { name: MODES,             value: "personas,temporal" }
+            - { name: PERSONA_POOL_SIZE, value: "10" }
+            - { name: PERSONA_MIX,       value: "casual:0.5,power:0.2,window:0.3" }
+            - { name: TIME_ACCELERATION, value: "300" }
+            - { name: TEMPORAL_EVENTS,   value: "[]" }
+            - { name: ANOMALY_PROFILES,  value: "[]" }
+          resources:
+            requests: { memory: "32Mi", cpu: "10m" }
+            limits:   { memory: "64Mi" }
+          volumeMounts:
+            - { name: confs, mountPath: /confs, readOnly: true }
+            - { name: zonas, mountPath: /zones, readOnly: true }
+      volumes:
+        # El generador descubre las zonas leyendo los conf del gateway y los
+        # manifiestos. Al reutilizar el mismo ConfigMap del gateway, descubre
+        # exactamente las arquitecturas desplegadas.
+        - { name: confs, configMap: { name: main-gateway-zonas } }
+        - name: zonas
+          # Los manifiestos de la v3 viven en k8s/arquitecturas/, uno por
+          # arquitectura y con el mismo nombre que su ruta en el gateway. El
+          # directorio anterior (zona-deploy/zones) es del banco v1 y ya no se
+          # mantiene: arq-a.json es su zone1.json re-declarado en el formato de
+          # §3.2, y genera un values-a.yaml identico byte a byte.
+          hostPath:
+            path: /home/wandalabs/TrabajoGrado/Distributed-Monitoring/banco-v2/k8s/arquitecturas
+            type: Directory

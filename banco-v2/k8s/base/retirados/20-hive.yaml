@@ -1,0 +1,98 @@
+# Metastore de Hive + su Postgres.
+apiVersion: v1
+kind: Service
+metadata: { name: metastore-db, namespace: banco-base }
+spec:
+  selector: { app: metastore-db }
+  ports: [ { port: 5432 } ]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: metastore-db, namespace: banco-base }
+spec:
+  serviceName: metastore-db
+  replicas: 1
+  selector: { matchLabels: { app: metastore-db } }
+  template:
+    metadata: { labels: { app: metastore-db } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:14
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: POSTGRES_DB,       value: metastore }
+            - { name: POSTGRES_USER,     value: hive }
+            - { name: POSTGRES_PASSWORD, value: hivepass }
+            - { name: PGDATA,            value: /var/lib/postgresql/data/pgdata }
+          ports: [ { containerPort: 5432 } ]
+          # Guaranteed: estado persistente, no debe ser desalojado
+          # (dimensionamiento §5.3).
+          resources:
+            requests: { memory: "160Mi", cpu: "10m" }
+            limits:   { memory: "160Mi" }
+          readinessProbe:
+            exec: { command: ["pg_isready","-U","hive","-d","metastore"] }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts: [ { name: data, mountPath: /var/lib/postgresql/data } ]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 5Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: hive-metastore, namespace: banco-base }
+spec:
+  selector: { app: hive-metastore }
+  ports: [ { port: 9083 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: hive-metastore, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: hive-metastore } }
+  template:
+    metadata: { labels: { app: hive-metastore } }
+    spec:
+      # La JVM de Hive excedio los 10 s de `docker stop` en la v1 (salida 137).
+      # No era defecto de codigo —init-hive.sh ya usa exec— sino plazo corto.
+      terminationGracePeriodSeconds: 90
+      initContainers:
+        # El metastore no arranca si Postgres aun no acepta conexiones; en
+        # Compose esto lo resolvia `depends_on: service_healthy`.
+        - name: esperar-postgres
+          image: postgres:14
+          imagePullPolicy: IfNotPresent
+          command: ["sh","-c","until pg_isready -h metastore-db -U hive -d metastore; do sleep 2; done"]
+      containers:
+        - name: hive-metastore
+          image: apache/hive:4.1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: SERVICE_NAME, value: metastore }
+            - { name: DB_DRIVER,    value: postgres }
+          command: ["/opt/hive/hive-initialization/init-hive.sh"]
+          ports: [ { containerPort: 9083 } ]
+          resources:
+            requests: { memory: "432Mi", cpu: "10m" }
+            limits:   { memory: "608Mi" }
+          volumeMounts:
+            - { name: hive-config, mountPath: /opt/hive/conf/hive-site.xml, subPath: hive-site.xml }
+            - { name: hive-init,   mountPath: /opt/hive/hive-initialization }
+            - { name: pg-driver,   mountPath: /opt/hive/lib/postgresql-42.6.0.jar, subPath: postgresql-42.6.0.jar }
+      volumes:
+        - name: hive-config
+          configMap: { name: hive-config }
+        - name: hive-init
+          configMap: { name: hive-init, defaultMode: 0755 }
+        # El driver JDBC es un binario de 1 MB: no cabe razonablemente en un
+        # ConfigMap. En un cluster de un solo nodo hostPath es honesto; si el
+        # banco pasa a multi-nodo hay que hornearlo en la imagen.
+        - name: pg-driver
+          hostPath:
+            path: /home/wandalabs/TrabajoGrado/Distributed-Monitoring/banco-v1/trino-sql/hive-drivers
+            type: Directory

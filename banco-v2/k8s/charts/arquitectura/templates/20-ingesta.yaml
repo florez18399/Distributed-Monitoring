@@ -1,0 +1,223 @@
+{{- $a := .Values.arquitectura -}}
+{{- $img := .Values.imagenes -}}
+{{- $rec := .Values.recursos -}}
+# INFRA_POR_ZONA: el pipeline de ingesta propio de esta arquitectura.
+# Es el 74% de su costo (1920 Mi frente a 544 Mi de malla). Si se decide
+# compartirlo entre arquitecturas (T-708), estos bloques se desactivan.
+{{- if .Values.ingesta.kafka.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: broker
+  labels: { arquitectura: {{ $a.id | quote }}, kind: queue }
+spec:
+  clusterIP: None
+  # Sin esto el DNS por pod (broker-0.broker) no se publica hasta que el pod
+  # esta Ready, pero Kafka necesita resolver su propia direccion para formar
+  # el quorum KRaft y solo entonces pasa a Ready: bloqueo circular.
+  publishNotReadyAddresses: true
+  selector: { nodo: broker }
+  ports:
+    - { name: interno,     port: 29092 }
+    - { name: controller,  port: 29093 }
+    - { name: externo,     port: 9092 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: broker
+  labels: { arquitectura: {{ $a.id | quote }}, kind: queue }
+spec:
+  serviceName: broker
+  replicas: 1
+  selector: { matchLabels: { nodo: broker } }
+  template:
+    metadata:
+      labels: { arquitectura: {{ $a.id | quote }}, nodo: broker, kind: queue }
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: kafka
+          image: {{ $img.kafka.repo }}:{{ $img.kafka.tag }}
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@broker-0.broker:29093" }
+            - { name: KAFKA_LISTENERS, value: "PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093,PLAINTEXT_HOST://0.0.0.0:9092" }
+            # FQDN, no el nombre corto. ClickHouse vive en el piso global y
+            # `broker` a secas solo resuelve dentro de este namespace: el
+            # consumidor conectaba al bootstrap, recibia "broker:29092" como
+            # direccion anunciada y se quedaba en "Can't get assignment".
+            # Es la misma clase de defecto que T-028, en el lado de Kafka.
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://broker.{{ .Release.Namespace }}.svc.cluster.local:29092,PLAINTEXT_HOST://localhost:9092" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT" }
+            - { name: KAFKA_INTER_BROKER_LISTENER_NAME, value: "PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: "CONTROLLER" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: "0" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1" }
+            - { name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1" }
+            - { name: KAFKA_LOG_DIRS, value: "/var/lib/kafka/data" }
+            - { name: KAFKA_LOG_RETENTION_HOURS, value: "2" }
+            - { name: KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS, value: "300000" }
+            - { name: KAFKA_LOG_SEGMENT_BYTES, value: "10485760" }
+            - { name: KAFKA_LOG_RETENTION_BYTES, value: "524288000" }
+            - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "true" }
+            - { name: KAFKA_DELETE_TOPIC_ENABLE, value: "true" }
+            - { name: CLUSTER_ID, value: "MkU3OEVBNTcwNTJENDM2Qk" }
+          ports: [ { containerPort: 29092 }, { containerPort: 29093 }, { containerPort: 9092 } ]
+          # Guaranteed: su desalojo interrumpe la ingesta, que es el objeto de
+          # la tesis (dimensionamiento §5.3).
+          resources:
+            requests: { memory: {{ $rec.kafka.reqMem }}, cpu: {{ $rec.kafka.reqCpu }} }
+            limits:   { memory: {{ $rec.kafka.reqMem }} }
+          readinessProbe:
+            tcpSocket: { port: 29092 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts: [ { name: data, mountPath: /var/lib/kafka/data } ]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 10Gi } }
+{{- end }}
+{{- if .Values.ingesta.clickhouse.enabled }}
+---
+# =============================================================================
+# CABLEADO Kafka -> ClickHouse (sustituye por completo a `spark-processor`)
+#
+# Medido 2026-08-26 (T-CD4): `stream-writer.py` NO ejecutaba ninguna operacion
+# con estado — solo `withColumn` fila a fila. 975 Mi POR ARQUITECTURA para
+# parsear JSON y derivar tres columnas. Aqui ese trabajo lo hace ClickHouse en
+# una vista materializada, y el costo por arquitectura pasa a ser CERO: la
+# tabla Kafka vive dentro del ClickHouse del piso global.
+#
+# Efecto en el modelo de capacidad: INFRA_POR_ZONA baja de 2 048 Mi a 784 Mi.
+# Y desaparecen los dos Service `ExternalName` que publicaban `namenode` y
+# `global-redis` como alias — con ellos se va la deuda T-028 y el defecto
+# `Wrong FS`, porque ya no hay nombres cortos escritos a mano en ningun sitio.
+# =============================================================================
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cablear-clickhouse-{{ $a.id }}
+  labels: { arquitectura: {{ $a.id | quote }}, kind: cableado }
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 20
+  template:
+    metadata:
+      labels: { arquitectura: {{ $a.id | quote }}, nodo: cablear-clickhouse }
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: cliente
+          image: {{ $img.clickhouse.repo }}:{{ $img.clickhouse.tag }}
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests: { memory: 64Mi, cpu: 10m }
+            limits:   { memory: 128Mi }
+          command: ["bash","-c"]
+          args:
+            - |
+              CH="clickhouse-client --host {{ .Values.base.clickhouse }} --database banco"
+              until $CH --query "SELECT 1" >/dev/null 2>&1; do echo "esperando a ClickHouse"; sleep 3; done
+              until $CH --query "EXISTS TABLE banco.trazas" | grep -q 1; do echo "esperando al esquema"; sleep 3; done
+              $CH --multiquery <<'SQL'
+              -- Consumidor Kafka. `JSONAsString` deja el mensaje entero como una
+              -- sola columna: el formato de Fluent Bit es JSON anidado dos veces
+              -- ({"@timestamp":..,"log":"<json escapado>"}) y parsearlo en SQL es
+              -- mas robusto que declarar un esquema anidado.
+              CREATE TABLE IF NOT EXISTS banco.kafka_{{ $a.id }}
+              ( raw String )
+              ENGINE = Kafka
+              SETTINGS
+                kafka_broker_list  = 'broker.{{ .Release.Namespace }}.svc.cluster.local:29092',
+                kafka_topic_list   = '{{ .Values.ingesta.kafka.topic }}',
+                kafka_group_name   = 'clickhouse-{{ $a.id }}',
+                kafka_format       = 'JSONAsString',
+                kafka_num_consumers = 1,
+                kafka_max_block_size = 8192,
+                kafka_poll_max_batch_size = 4096,
+                kafka_handle_error_mode = 'stream';
+
+              -- La vista materializada reproduce EXACTAMENTE lo que hacia
+              -- stream-writer.py (lineas 157-181). Verificado caso por caso
+              -- contra los cinco patrones reales de `id_consumer`:
+              --   NULL              -> external / unknown / unknown
+              --   'external/user-x' -> external / external / user-x
+              --   '-'               -> external / unknown / unknown
+              --   'a/payments-api-1'-> internal / a       / payments-api
+              --   'legacy-svc-12'   -> internal / unknown / legacy-svc
+              CREATE MATERIALIZED VIEW IF NOT EXISTS banco.mv_{{ $a.id }}
+              TO banco.trazas AS
+              WITH JSONExtractString(raw,'log')         AS log,
+                   JSONExtractString(log,'endpoint')    AS ep_full,
+                   JSONExtractRaw(log,'id_consumer')    AS cons_raw,
+                   JSONExtractString(log,'id_consumer') AS cons_s,
+                   (cons_raw IN ('','null') OR cons_s = '-') AS cons_nulo
+              SELECT
+                JSONExtractString(log,'date_transaction') AS date_transaction,
+                splitByChar('?', ep_full)[1]             AS endpoint,
+                if(cons_raw IN ('','null'), NULL, cons_s) AS id_consumer,
+                JSONExtractString(log,'id_recurso')       AS id_recurso,
+                JSONExtractString(log,'id_transaccion')   AS id_transaccion,
+                JSONExtractString(log,'ip_consumer')      AS ip_consumer,
+                JSONExtractString(log,'ip_transaccion')   AS ip_transaccion,
+                JSONExtractInt(log,'req_body_size')       AS req_body_size,
+                JSONExtractInt(log,'resp_body_size')      AS resp_body_size,
+                JSONExtractInt(log,'status_response')     AS status_response,
+                JSONExtractInt(log,'time_transaction')    AS time_transaction,
+                JSONExtractString(log,'tipo_operacion')   AS tipo_operacion,
+                if(position(ep_full,'?')>0, substring(ep_full, position(ep_full,'?')+1), NULL) AS query_params,
+                parseDateTimeBestEffort(JSONExtractString(log,'date_transaction')) AS event_timestamp,
+                multiIf(cons_nulo,'external', startsWith(cons_s,'external/'),'external','internal') AS consumer_type,
+                multiIf(cons_nulo,'unknown', position(cons_s,'/')>0, splitByChar('/',cons_s)[1], 'unknown') AS source_zone,
+                multiIf(cons_nulo,'unknown',
+                        position(cons_s,'/')>0, extract(cons_s,'^[^/]+/(.+?)(?:-\\d+)?$'),
+                        extract(cons_s,'^(.+?)(?:-\\d+)?$')) AS source_service,
+                '{{ $a.id }}' AS zona
+              FROM banco.kafka_{{ $a.id }}
+              WHERE _error = '';
+              SQL
+              echo "cableado de la arquitectura {{ $a.id }} completado"
+              $CH --query "SELECT name FROM system.tables WHERE database='banco' AND name LIKE '%{{ $a.id }}'"
+{{- end }}
+{{- if .Values.ingesta.consumerTest.enabled }}
+---
+# Unico consumer-test del banco (recorte D). Conserva una via de verificacion
+# de trazas independiente de los logs de Spark; sin el, el componente que
+# escribe seria tambien el que testifica (ver T-D1).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: consumer-test
+  labels: { arquitectura: {{ $a.id | quote }}, kind: verificacion }
+spec:
+  replicas: 1
+  selector: { matchLabels: { nodo: consumer-test } }
+  template:
+    metadata:
+      labels: { arquitectura: {{ $a.id | quote }}, nodo: consumer-test, kind: verificacion }
+    spec:
+      containers:
+        - name: consumer
+          image: {{ $img.kafka.repo }}:{{ $img.kafka.tag }}
+          imagePullPolicy: IfNotPresent
+          command: ["bash","-c"]
+          args:
+            - |
+              until /opt/kafka/bin/kafka-topics.sh --bootstrap-server broker:29092 --list; do
+                echo 'kafka no listo'; sleep 3
+              done
+              exec /opt/kafka/bin/kafka-console-consumer.sh \
+                --bootstrap-server broker:29092 --topic {{ .Values.ingesta.kafka.topic }} --from-beginning
+          resources:
+            requests: { memory: {{ $rec.consumer.reqMem }}, cpu: {{ $rec.consumer.reqCpu }} }
+            limits:   { memory: {{ $rec.consumer.limMem }} }
+{{- end }}

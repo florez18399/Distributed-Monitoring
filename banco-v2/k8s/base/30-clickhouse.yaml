@@ -1,0 +1,241 @@
+# =============================================================================
+# CAPA DE DATOS — ClickHouse
+#
+# Sustituye a HDFS + Hive Metastore + PostgreSQL + Trino (coordinador y dos
+# workers): CINCO componentes, 3 910 Mi medidos, por UNO.
+#
+# Elegido por medicion, no por documentacion (T-CD3, 2026-08-26). Sobre el
+# corpus congelado de 497 813 filas, frente a los otros candidatos:
+#
+#   motor              RSS estable   disco    8 doradas   veredicto
+#   ClickHouse 24.8      336 MiB    29,9 MiB    1 399 ms    8/8 exactas
+#   TimescaleDB 2.17     392 MiB      30 MB     7 049 ms    8/8 exactas
+#   QuestDB 8.1.1        907 MiB     781 MB     1 821 ms    7/8 (+ un rodeo)
+#   OpenSearch 2.17      971 MiB    88,3 MB        n/a      2/8 — agregaciones
+#                                                           aproximadas y
+#                                                           truncadas EN SILENCIO
+#   Trino+Hive+HDFS     3 910 MiB      34 MB       n/a      G7 mata los workers
+#
+# El informe completo: docs/plan-trabajo/artefactos-capa-datos/comparativa-motores.md
+# =============================================================================
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: clickhouse-data, namespace: banco-base }
+spec:
+  accessModes: [ ReadWriteOnce ]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: clickhouse-config, namespace: banco-base }
+data:
+  # Un limite INTERNO por debajo del limite del cgroup. Es la leccion de T-031
+  # llevada a la practica: si el motor toca su propio techo devuelve un error
+  # legible de consulta, en vez de que el kernel lo mate sin dejar rastro.
+  # 1 400 Mi internos contra 1 792 Mi de cgroup.
+  #
+  # SUBIDO 2026-08-31, y el mecanismo funciono exactamente como se diseño. El
+  # dimensionamiento anterior (900/1056) se derivo el 2026-08-26 sobre 497 813
+  # filas. Con 1 506 500 filas y DOS vistas materializadas escribiendo, las
+  # consultas doradas empezaron a devolver
+  #   Code: 241. (total) memory limit exceeded: current RSS 899.28 MiB,
+  #   maximum: 900.00 MiB
+  # de forma intermitente. Es el resultado correcto: un error legible con el
+  # numero exacto, y no un OOMKill silencioso del kernel — que es lo que habria
+  # pasado si el techo interno no estuviera por debajo del externo. El banco
+  # detecto su propia falta de holgura.
+  limites.xml: |
+    <clickhouse>
+      <max_server_memory_usage>1468006400</max_server_memory_usage>
+      <mark_cache_size>268435456</mark_cache_size>
+      <uncompressed_cache_size>0</uncompressed_cache_size>
+      <listen_host>0.0.0.0</listen_host>
+      <logger><level>warning</level></logger>
+      <!-- Las tablas de sistema crecen sin cota y compiten con el dato real.
+           QuestDB perdio ~400 MB por esto en el banco de pruebas. -->
+      <query_log><ttl>event_date + INTERVAL 3 DAY DELETE</ttl></query_log>
+      <trace_log remove="1"/>
+      <metric_log remove="1"/>
+      <asynchronous_metric_log remove="1"/>
+      <query_thread_log remove="1"/>
+      <part_log remove="1"/>
+    </clickhouse>
+  usuarios.xml: |
+    <clickhouse>
+      <profiles><default>
+        <!-- 900 Mi por consulta (eran 600): las consultas doradas recorren
+             la tabla entera y el corpus se ha triplicado. -->
+        <max_memory_usage>943718400</max_memory_usage>
+        <max_bytes_before_external_group_by>314572800</max_bytes_before_external_group_by>
+      </default></profiles>
+    </clickhouse>
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: clickhouse-esquema, namespace: banco-base }
+data:
+  01-esquema.sql: |
+    CREATE DATABASE IF NOT EXISTS banco;
+
+    -- 18 columnas, no 22. Las cuatro de particion (year/month/day/hour)
+    -- existian SOLO porque Hive necesitaba particiones fisicas en el arbol de
+    -- directorios de HDFS. ClickHouse particiona por dia desde event_timestamp.
+    --
+    -- id_consumer es Nullable a proposito: 123 de las 497 813 filas del corpus
+    -- lo tienen NULL. Declararlo String no-nullable las convierte en cadena
+    -- vacia SIN AVISO, y la consulta dorada G6 lo detecto.
+    CREATE TABLE IF NOT EXISTS banco.trazas
+    (
+      date_transaction  String,
+      endpoint          LowCardinality(String),
+      id_consumer       Nullable(String),
+      id_recurso        LowCardinality(String),
+      id_transaccion    String,
+      ip_consumer       String,
+      ip_transaccion    String,
+      req_body_size     Int64,
+      resp_body_size    Int64,
+      status_response   Int32,
+      time_transaction  Int64,
+      tipo_operacion    LowCardinality(String),
+      query_params      Nullable(String),
+      event_timestamp   DateTime64(3),
+      consumer_type     LowCardinality(String),
+      source_zone       LowCardinality(String),
+      source_service    String,
+      zona              LowCardinality(String)
+    )
+    ENGINE = MergeTree
+    -- La zona encabeza la clave de particion, no solo la de orden. Con
+    -- `PARTITION BY toYYYYMMDD(...)` a secas una arquitectura era un VALOR DE
+    -- COLUMNA; con la zona delante es una FRONTERA FISICA: sus partes viven en
+    -- directorios propios y se pueden borrar sin tocar a las demas
+    --   ALTER TABLE banco.trazas DROP PARTITION ('b', 20260826)
+    -- que es la operacion natural al repetir una campana de Fase 4 sobre una
+    -- sola arquitectura. Coste: el numero de partes pasa de `dias` a
+    -- `zonas x dias` (8 x 30 = 240, muy por debajo del millar que ClickHouse
+    -- recomienda como techo).
+    PARTITION BY (zona, toYYYYMMDD(event_timestamp))
+    ORDER BY (zona, id_recurso, event_timestamp, id_transaccion)
+    TTL toDateTime(event_timestamp) + INTERVAL 400 DAY;
+
+    -- =====================================================================
+    -- CAPA B — salida de Fase 5 (series temporales). T-CD6, resuelta el
+    -- 2026-08-26: SI lleva base de datos, y es esta misma. Componentes
+    -- nuevos: cero. INFRA_POR_ZONA no se mueve.
+    --
+    -- Formato LARGO (una fila por dataset x entidad x estadistico x ventana),
+    -- no ancho. El catalogo de estadisticos del Eje 2 y la granularidad del
+    -- Eje 1 (A/B/C) son VARIABLES EXPERIMENTALES de la tesis: un esquema
+    -- ancho obligaria a un ALTER TABLE cada vez que se anade un estadistico
+    -- o se cambia de granularidad, y a una tabla distinta por granularidad.
+    -- La matriz plana (Estructura 1) se reconstruye con un pivote en la
+    -- consulta; el tensor 3D (Estructura 2) se exporta desde aqui.
+    --
+    -- ReplacingMergeTree: reejecutar la ETL sobre un dataset_id ya existente
+    -- es idempotente en vez de duplicar. Importa porque el ventaneo se va a
+    -- repetir muchas veces mientras se afina el catalogo.
+    CREATE TABLE IF NOT EXISTS banco.series
+    (
+      dataset_id    LowCardinality(String),
+      zona          LowCardinality(String),
+      granularidad  Enum8('A' = 1, 'B' = 2, 'C' = 3),
+      entidad       String,
+      ventana_ini   DateTime64(3),
+      estadistico   LowCardinality(String),
+      valor         Float64
+    )
+    ENGINE = ReplacingMergeTree
+    PARTITION BY (dataset_id, zona)
+    ORDER BY (dataset_id, zona, granularidad, entidad, estadistico, ventana_ini);
+
+    -- Catalogo de datasets. Convierte en CONSULTA lo que el checklist de
+    -- Fase 5 pedia como convencion de nombres de fichero ("versionar cada
+    -- dataset con metadatos: ventana, stride, granularidad, estadisticos,
+    -- arquitectura de origen, campana de origen").
+    CREATE TABLE IF NOT EXISTS banco.datasets
+    (
+      dataset_id    String,
+      creado        DateTime DEFAULT now(),
+      zona          LowCardinality(String),
+      granularidad  Enum8('A' = 1, 'B' = 2, 'C' = 3),
+      estructura    Enum8('plana' = 1, 'tensor' = 2, 'correlacion' = 3),
+      ventana_seg   UInt32,
+      stride_seg    UInt32,
+      estadisticos  Array(LowCardinality(String)),
+      rango_ini     DateTime64(3),
+      rango_fin     DateTime64(3),
+      campana       String,
+      particion     Enum8('train' = 1, 'test' = 2, 'mixto' = 3),
+      notas         String
+    )
+    ENGINE = ReplacingMergeTree(creado)
+    ORDER BY dataset_id;
+---
+apiVersion: v1
+kind: Service
+metadata: { name: clickhouse, namespace: banco-base }
+spec:
+  selector: { app: clickhouse }
+  ports:
+    - { name: http,   port: 8123 }
+    - { name: nativo, port: 9000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: clickhouse, namespace: banco-base }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: clickhouse } }
+  template:
+    metadata: { labels: { app: clickhouse, kind: capa-datos } }
+    spec:
+      containers:
+        - name: clickhouse
+          # Version FIJADA. La leccion de Grafana con `:latest` (T-031) vale
+          # igual aqui: sin fijar la version el banco no es reproducible.
+          image: clickhouse/clickhouse-server:25.8
+          imagePullPolicy: IfNotPresent
+          ports: [ { containerPort: 8123 }, { containerPort: 9000 } ]
+          env:
+            - { name: CLICKHOUSE_DB, value: "banco" }
+            - { name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT, value: "1" }
+          # MEDIDO 2026-08-26 (T-CD3) sobre 497 813 filas:
+          #   reposo 336 MiB · pico durante G7 (17 columnas) 580 MiB ·
+          #   pico durante la carga completa de golpe 696 MiB.
+          # Politica de dimensionamiento-recursos.md §5:
+          #   requests = 336 x 1,10 = 369,6 -> 384 Mi (multiplo de 16)
+          #   limits   = 696 x 1,50 = 1044  -> 1056 Mi (multiplo de 32)
+          #
+          # AMPLIADO 2026-08-31: el corpus paso a 1 506 500 filas (x3,0) y hay
+          # dos vistas materializadas escribiendo, no una. El techo interno se
+          # alcanzaba de verdad (ver el comentario del ConfigMap). `requests` NO
+          # se toca — el reposo no ha cambiado y es lo que entra en el modelo de
+          # capacidad; lo que crece es el PICO, que es lo que gobierna `limits`.
+          # Numero provisional hasta la re-medicion bajo carga de campana
+          # (T-033): el pico real seguia clipado por el limite viejo, asi que no
+          # se puede derivar todavia por la politica de §5.
+          resources:
+            requests: { memory: "384Mi", cpu: "20m" }
+            limits:   { memory: "1792Mi" }
+          readinessProbe:
+            httpGet: { path: /ping, port: 8123 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /ping, port: 8123 }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          volumeMounts:
+            - { name: data,    mountPath: /var/lib/clickhouse }
+            - { name: config,  mountPath: /etc/clickhouse-server/config.d/limites.xml, subPath: limites.xml }
+            - { name: config,  mountPath: /etc/clickhouse-server/users.d/usuarios.xml, subPath: usuarios.xml }
+            - { name: esquema, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: clickhouse-data }
+        - name: config
+          configMap: { name: clickhouse-config }
+        - name: esquema
+          configMap: { name: clickhouse-esquema }

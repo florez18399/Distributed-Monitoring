@@ -26,3 +26,17 @@ npm-debug.log*
 
 # IDE-specific files (e.g., VS Code)
 .vscode/
+# --- v2 ---
+# Corpus congelado del bakeoff de motores (313 MB, regenerable desde ClickHouse
+# con banco-v2/capa-datos/consultas-doradas.sql). GitHub rechaza >100 MB.
+banco-v2/capa-datos/corpus/
+# Entorno virtual del bakeoff
+.venv-capadatos/
+# Las corridas de banco-metrics las gobierna
+# banco-v2/tools/banco-metrics/corridas/.gitignore: el JSONL crudo no se versiona,
+# pero los reportes .md y las corridas de LINEA BASE si — son la evidencia que citan
+# los artefactos del plan (T-002, T-010).
+# Artefactos derivados del manifiesto (se regeneran en cada despliegue)
+banco-v2/k8s/charts/arquitectura/values-*.yaml
+__pycache__/
+*.pyc

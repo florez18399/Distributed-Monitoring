@@ -1,0 +1,131 @@
+# ConfigMaps generados desde los archivos de configuracion de la v1.
+# Regenerar con k8s/scripts/generar-configmaps.sh tras cualquier cambio en
+# hive-config/, trino-sql/trino-config/ o hive-initialization/.
+---
+apiVersion: v1
+data:
+  hive-site.xml: "<configuration>\n    <property>\n        <name>javax.jdo.option.ConnectionDriverName</name>\n
+    \       <value>org.postgresql.Driver</value>\n    </property>\n    <property>\n
+    \       <name>javax.jdo.option.ConnectionURL</name>\n        <value>jdbc:postgresql://metastore-db:5432/metastore</value>\n
+    \   </property>\n    <property>\n        <name>javax.jdo.option.ConnectionUserName</name>\n
+    \       <value>hive</value>\n    </property>\n    <property>\n        <name>javax.jdo.option.ConnectionPassword</name>\n
+    \       <value>hivepass</value>\n    </property>\n\n    <property>\n        <name>hive.metastore.warehouse.dir</name>\n
+    \       <value>hdfs://namenode:9000/user/hive/warehouse</value>\n    </property>\n
+    \   \n    <property>\n        <name>datanucleus.autoCreateSchema</name>\n        <value>false</value>\n
+    \   </property>\n    <property>\n        <name>datanucleus.fixedDatastore</name>\n
+    \       <value>true</value>\n    </property>\n    <property>\n        <name>hive.metastore.schema.verification</name>\n
+    \       <value>true</value>\n    </property>\n\n    <!-- SINCRONIZACION DE PARTICIONES-->\n
+    \   <property>\n        <name>hive.metastore.notifications.add.thrift.objects</name>\n
+    \       <value>true</value>\n    </property>\n    \n    <property>\n        <name>hive.metastore.transactional.event.listeners</name>\n
+    \       <value>org.apache.hive.hcatalog.listener.DbNotificationListener</value>\n
+    \   </property>\n    \n    <property>\n        <name>hive.metastore.event.clean.freq</name>\n
+    \       <value>30s</value>\n    </property>\n    \n    <property>\n        <name>hive.metastore.event.cleaner.task.frequency</name>\n
+    \       <value>30s</value>\n    </property>\n    \n    <!-- Para detección automática
+    de particiones -->\n    <property>\n        <name>hive.metastore.partition.management.task.frequency</name>\n
+    \       <value>60s</value>\n    </property>\n    \n    <property>\n        <name>hive.msck.path.validation</name>\n
+    \       <value>skip</value>\n    </property>\n    \n    <!-- Habilita tablas externas
+    -->\n    <property>\n        <name>hive.metastore.warehouse.external.dir</name>\n
+    \       <value>hdfs://namenode:9000/user/hive/external</value>\n    </property>\n</configuration>"
+kind: ConfigMap
+metadata:
+  name: hive-config
+  namespace: banco-base
+---
+apiVersion: v1
+data:
+  config-worker.properties: |-
+    coordinator=false
+    http-server.http.port=8080
+    discovery.uri=http://trino:8080
+    query.max-memory=2GB
+    query.max-memory-per-node=640MB
+    optimizer.optimize-hash-generation=true
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator=false
+    http-server.http.port=8080
+    discovery.uri=http://trino:8080
+    query.max-memory=2GB
+    query.max-memory-per-node=512MB
+    optimizer.optimize-hash-generation=true
+  jvm-worker.config: |-
+    -server
+    -Xmx1024M
+    -XX:+UseG1GC
+    -XX:G1HeapRegionSize=32M
+    -XX:+UseGCOverheadLimit
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+HeapDumpOnOutOfMemoryError
+    -XX:+ExitOnOutOfMemoryError
+    -Djdk.attach.allowAttachSelf=true
+    -Dsun.reflect.debugModuleAccessChecks=false
+    -Djdk.nio.maxCachedBufferSize=2048
+  jvm.config: |-
+    -server
+    -Xmx768M
+    -XX:+UseG1GC
+    -XX:G1HeapRegionSize=32M
+    -XX:+UseGCOverheadLimit
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+HeapDumpOnOutOfMemoryError
+    -XX:+ExitOnOutOfMemoryError
+    -Djdk.attach.allowAttachSelf=true
+    -Dsun.reflect.debugModuleAccessChecks=false
+    -Djdk.nio.maxCachedBufferSize=2048
+  node.properties: |
+    node.environment=development
+    node.data-dir=/var/trino/data
+    # node.id is provided via environment variable TRINO_NODE_ID in docker-compose.yml
+kind: ConfigMap
+metadata:
+  name: trino-config
+  namespace: banco-base
+---
+apiVersion: v1
+data:
+  hive.properties: |+
+    connector.name=hive
+
+    hive.metastore.uri=thrift://hive-metastore:9083
+
+    hive.config.resources=/opt/hadoop-config/core-site.xml,/opt/hadoop-config/hdfs-site.xml
+
+    # Metadata Caching
+    hive.metastore-cache-ttl=10m
+    hive.metastore-refresh-interval=5m
+
+    # Optimization for Parquet
+    hive.parquet.use-column-names=true
+
+    # Para tablas externas
+    hive.non-managed-table-writes-enabled=true
+
+    # Performance tweaks
+    hive.max-partitions-per-scan=100000
+
+  tpch.properties: |
+    connector.name=tpch
+    tpch.splits-per-node=4
+kind: ConfigMap
+metadata:
+  name: trino-catalog
+  namespace: banco-base
+---
+apiVersion: v1
+data:
+  init-hive.sh: |-
+    #!/bin/bash
+    set -e
+    export HADOOP_CONF_DIR=/opt/hive/conf
+
+    # Inicializa Postgres (Schema)
+    if ! /opt/hive/bin/schematool -dbType postgres -info > /dev/null 2>&1; then
+        /opt/hive/bin/schematool -dbType postgres -initSchema
+    fi
+
+    echo "=== Starting Hive Metastore ==="
+    exec /opt/hive/bin/hive --service metastore
+kind: ConfigMap
+metadata:
+  name: hive-init
+  namespace: banco-base

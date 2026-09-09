@@ -1,0 +1,200 @@
+{
+  "id": "b",
+  "nombre": "DAG con fan-out/fan-in y estado compartido",
+  "descripcion": [
+    "Fase 3 §3.3, arquitectura B. Lo que introduce respecto de la A:",
+    "  1. FAN-OUT PARALELO con join: edge-api llama a inventory-api y pricing-api",
+    "     a la vez. Su latencia es max(ramas), no sum(ramas).",
+    "  2. FAN-IN: ledger-api es destino de dos nodos distintos.",
+    "  3. ESTADO COMPARTIDO: la arista que no aparece en las trazas y cuyo efecto si.",
+    "  4. GRAY FAILURE DECLARADO (D-2.3): edge-api lleva politica `parcial`. Si una",
+    "     rama falla responde 200 con el cuerpo recortado en vez de propagar el",
+    "     error. El status_response miente y el resp_body_size no. Un modelo que",
+    "     solo mire la tasa de error no lo ve; uno que mire el tamano de respuesta",
+    "     si — y eso discrimina entre los cuatro modelos de Fase 7.",
+    "",
+    "                   +-> inventory-api -+",
+    "  gw -> edge-api --+                  +-> ledger-api",
+    "                   +-> pricing-api  --+",
+    "                          |      |",
+    "                          +------+--> catalogo-cache  (shared-state)",
+    "",
+    "pricing-api es la rama lenta: lleva la carga por peticion mas alta. Con trabajo",
+    "REAL la latencia base baja de segundos a decenas de milisegundos — un servicio",
+    "que tarda 3 s cuesta 3 s de CPU, y eso ya no es gratis como con setTimeout. La",
+    "diferencia max(ramas) vs sum(ramas) sigue siendo observable, y de hecho es",
+    "relativamente MAYOR que antes."
+  ],
+  "gateway": {
+    "nombre": "api-gateway",
+    "puerto": 80
+  },
+  "nodes": [
+    {
+      "name": "edge-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.9,
+        "sigma": 0.22
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 25,
+        "deadline_ms": 4000
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 380,
+        "resp_bytes_sigma": 80
+      },
+      "politica_dependencia": "parcial",
+      "fanout": "paralelo"
+    },
+    {
+      "name": "inventory-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.8,
+        "sigma": 0.2
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 29,
+        "deadline_ms": 4000
+      },
+      "memoria": {
+        "residente_mb": 10,
+        "toque_kb_media": 80,
+        "toque_kb_sigma": 20.0
+      },
+      "red": {
+        "resp_bytes_media": 430,
+        "resp_bytes_sigma": 95
+      }
+    },
+    {
+      "name": "pricing-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 2.5,
+        "sigma": 0.6
+      },
+      "umbral": {
+        "cpu": "150m",
+        "en_vuelo": 6,
+        "deadline_ms": 3500
+      },
+      "memoria": {
+        "residente_mb": 14,
+        "toque_kb_media": 128,
+        "toque_kb_sigma": 32.0
+      },
+      "red": {
+        "resp_bytes_media": 400,
+        "resp_bytes_sigma": 90
+      }
+    },
+    {
+      "name": "ledger-api",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.6,
+        "sigma": 0.15
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 38,
+        "deadline_ms": 4000
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 48,
+        "toque_kb_sigma": 12.0
+      },
+      "red": {
+        "resp_bytes_media": 230,
+        "resp_bytes_sigma": 55
+      }
+    },
+    {
+      "name": "catalogo-cache",
+      "kind": "cache",
+      "maxmemory": "24mb"
+    }
+  ],
+  "edges": [
+    {
+      "from": "edge-api",
+      "to": "inventory-api",
+      "kind": "sync-http",
+      "path": "/inventory-api/products",
+      "probability": 1.0,
+      "timeout_ms": 1500
+    },
+    {
+      "from": "edge-api",
+      "to": "pricing-api",
+      "kind": "sync-http",
+      "path": "/pricing-api/products",
+      "probability": 1.0,
+      "timeout_ms": 3000
+    },
+    {
+      "from": "inventory-api",
+      "to": "ledger-api",
+      "kind": "sync-http",
+      "path": "/ledger-api/checkout",
+      "probability": 0.6,
+      "timeout_ms": 2000
+    },
+    {
+      "from": "pricing-api",
+      "to": "ledger-api",
+      "kind": "sync-http",
+      "path": "/ledger-api/checkout",
+      "probability": 0.4,
+      "timeout_ms": 2000
+    },
+    {
+      "from": "inventory-api",
+      "to": "catalogo-cache",
+      "kind": "shared-state",
+      "key": "inventario",
+      "ops": [
+        "incr",
+        "get"
+      ]
+    },
+    {
+      "from": "pricing-api",
+      "to": "catalogo-cache",
+      "kind": "shared-state",
+      "key": "inventario",
+      "ops": [
+        "get"
+      ]
+    }
+  ],
+  "trafico": {
+    "BROWSING": {
+      "nodo": "edge-api",
+      "path": "/products"
+    },
+    "SELECTING": {
+      "nodo": "edge-api",
+      "path": "/products"
+    },
+    "CHECKOUT": {
+      "nodo": "edge-api",
+      "path": "/checkout"
+    },
+    "VALIDATING": {
+      "nodo": "edge-api",
+      "path": "/validate"
+    }
+  }
+}

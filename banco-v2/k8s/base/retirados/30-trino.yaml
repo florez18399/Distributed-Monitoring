@@ -1,0 +1,123 @@
+# Trino: coordinador + workers.
+#
+# Nota para T-B1 (medir si bastan menos workers): `config.properties` trae
+# node-scheduler.include-coordinator=false, asi que la variante "0 workers"
+# NO funciona sin poner esa clave en true. Tenerlo en cuenta al ejecutar el
+# protocolo de dimensionamiento-recursos.md §8.2.
+apiVersion: v1
+kind: Service
+metadata: { name: trino, namespace: banco-base }
+spec:
+  selector: { app: trino, rol: coordinador }
+  ports: [ { port: 8080 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: trino, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: trino, rol: coordinador } }
+  template:
+    metadata: { labels: { app: trino, rol: coordinador } }
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: trino
+          image: trinodb/trino:448
+          imagePullPolicy: IfNotPresent
+          env: [ { name: TRINO_NODE_ID, value: trino-coordinator } ]
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { memory: "1040Mi", cpu: "40m" }
+            limits:   { memory: "1440Mi" }
+          readinessProbe:
+            httpGet: { path: /v1/info, port: 8080 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          volumeMounts:
+            - { name: cfg,     mountPath: /etc/trino/config.properties, subPath: config.properties }
+            - { name: cfg,     mountPath: /etc/trino/jvm.config,        subPath: jvm.config }
+            - { name: cfg,     mountPath: /etc/trino/node.properties,   subPath: node.properties }
+            - { name: catalog, mountPath: /etc/trino/catalog }
+            - { name: hadoop,  mountPath: /opt/hadoop-config }
+            - { name: data,    mountPath: /var/trino/data }
+      volumes:
+        - { name: cfg,     configMap: { name: trino-config } }
+        - { name: catalog, configMap: { name: trino-catalog } }
+        - { name: hadoop,  configMap: { name: hadoop-config } }
+        - { name: data,    emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: trino-worker, namespace: banco-base }
+spec:
+  clusterIP: None
+  selector: { app: trino, rol: worker }
+  ports: [ { port: 8080 } ]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: trino-worker, namespace: banco-base }
+spec:
+  serviceName: trino-worker
+  # 2 workers = configuracion de la v1. T-B1 evalua si bastan menos.
+  replicas: 2
+  selector: { matchLabels: { app: trino, rol: worker } }
+  template:
+    metadata: { labels: { app: trino, rol: worker } }
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: trino
+          image: trinodb/trino:448
+          imagePullPolicy: IfNotPresent
+          env:
+            # node.id debe ser unico por nodo; el ordinal del StatefulSet lo da.
+            - name: TRINO_NODE_ID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+          ports: [ { containerPort: 8080 } ]
+          resources:
+            requests: { memory: "864Mi", cpu: "20m" }
+            limits:   { memory: "1184Mi" }
+          volumeMounts:
+            - { name: cfg,     mountPath: /etc/trino/config.properties, subPath: config-worker.properties }
+            - { name: cfg,     mountPath: /etc/trino/jvm.config,        subPath: jvm-worker.config }
+            - { name: cfg,     mountPath: /etc/trino/node.properties,   subPath: node.properties }
+            - { name: catalog, mountPath: /etc/trino/catalog }
+            - { name: hadoop,  mountPath: /opt/hadoop-config }
+            - { name: data,    mountPath: /var/trino/data }
+      volumes:
+        - { name: cfg,     configMap: { name: trino-config } }
+        - { name: catalog, configMap: { name: trino-catalog } }
+        - { name: hadoop,  configMap: { name: hadoop-config } }
+        - { name: data,    emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: global-redis, namespace: banco-base }
+spec:
+  selector: { app: global-redis }
+  ports: [ { port: 6379 } ]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: global-redis, namespace: banco-base }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: global-redis } }
+  template:
+    metadata: { labels: { app: global-redis } }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          args: ["redis-server","--appendonly","yes","--maxmemory","512mb","--maxmemory-policy","allkeys-lru"]
+          ports: [ { containerPort: 6379 } ]
+          resources:
+            requests: { memory: "64Mi", cpu: "10m" }
+            limits:   { memory: "64Mi" }
+          readinessProbe:
+            exec: { command: ["redis-cli","ping"] }
+            initialDelaySeconds: 5
+            periodSeconds: 10

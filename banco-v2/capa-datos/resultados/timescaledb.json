@@ -1,0 +1,17 @@
+{
+  "motor": "TimescaleDB 2.17.2 sobre PostgreSQL 16",
+  "imagen_MB": 2710,
+  "rss_arranque_MiB": 202.1,
+  "rss_tras_ingesta_MiB": 361.0,
+  "rss_estable_MiB": 391.6,
+  "rss_pico_G7_MiB": 361.9,
+  "ingesta_s": 1.95,
+  "filas": 497813,
+  "disco_MB_sin_comprimir": 147,
+  "disco_MB_comprimido": 30,
+  "doradas_ms_sin_comprimir": {"G1":90,"G2":924,"G3":390,"G4":727,"G5":499,"G6":2497,"G7":690,"G8":1232},
+  "doradas_total_ms": 7049,
+  "doradas_correctas": "8/8 con SQL natural y portable",
+  "notas": "Unico candidato que responde las 8 consultas con SQL estandar, sin dialecto ni rodeos. La compresion columnar lleva 147 MB a 30 MB, a la par de ClickHouse. Es ~5x mas lento que ClickHouse en el total de las doradas, y G6 (cardinalidad) es su punto debil: 2,5 s.",
+  "grafana": "datasource del NUCLEO (PostgreSQL), sin plugin"
+}

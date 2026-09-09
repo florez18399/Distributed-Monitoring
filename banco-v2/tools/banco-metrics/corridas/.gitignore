@@ -1,0 +1,5 @@
+# Corridas de medicion. Por defecto el JSONL crudo no se versiona (es voluminoso
+# y se regenera), pero los reportes .md si, y las corridas de LINEA BASE tambien:
+# son la evidencia citada por los artefactos del plan de trabajo.
+*.jsonl
+!*linea-base*.jsonl

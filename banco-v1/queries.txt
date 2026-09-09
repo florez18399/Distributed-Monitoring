@@ -1,0 +1,88 @@
+=================================================================
+CONSULTAS DE PANEL — ClickHouse (banco v3, desde 2026-08-26)
+=================================================================
+
+Las consultas de Trino estan en `trino-sql/queries-trino-v1.txt`, conservadas
+como referencia historica del banco v1/v2.
+
+Lo que YA NO hace falta escribir
+--------------------------------
+El "filtro de particion comun" que encabezaba el fichero anterior:
+
+    AND year * 10000 + month * 100 + day BETWEEN ... AND ...
+
+desaparece. Existia porque Hive exponia las particiones de HDFS como cuatro
+columnas (year/month/day/hour) y sin ese filtro Trino abria todos los ficheros.
+ClickHouse particiona por `toYYYYMMDD(event_timestamp)` y hace el pruning solo
+a partir del filtro de tiempo: basta con $__timeFilter(event_timestamp).
+
+Son cuatro columnas menos en el esquema (22 -> 18) y seis lineas menos en cada
+consulta de panel.
+
+Tabla: banco.trazas   ·   Datasource de Grafana: ClickHouse (uid clickhouse-uid)
+
+-----------------------------------------------------------------
+1 - Tasa de exito (2xx)
+-----------------------------------------------------------------
+SELECT 100.0 * countIf(status_response BETWEEN 200 AND 299) / nullif(count(), 0) AS tasa_exito
+FROM banco.trazas
+WHERE $__timeFilter(event_timestamp)
+  AND zona IN (${zonas:singlequote})
+
+-----------------------------------------------------------------
+2 - Golden signals por servicio (Fase 6 §6.1)
+-----------------------------------------------------------------
+SELECT
+  id_recurso,
+  count()                                              AS peticiones,
+  toInt64(quantileExact(0.50)(time_transaction))       AS p50,
+  toInt64(quantileExact(0.95)(time_transaction))       AS p95,
+  toInt64(quantileExact(0.99)(time_transaction))       AS p99,
+  100.0 * countIf(status_response >= 500) / count()    AS pct_5xx,
+  100.0 * countIf(status_response BETWEEN 400 AND 499) / count() AS pct_4xx
+FROM banco.trazas
+WHERE $__timeFilter(event_timestamp) AND zona IN (${zonas:singlequote})
+GROUP BY id_recurso
+ORDER BY id_recurso
+
+-----------------------------------------------------------------
+3 - Serie temporal de latencia (para graficas de tiempo)
+-----------------------------------------------------------------
+SELECT
+  $__timeInterval(event_timestamp) AS t,
+  id_recurso,
+  toInt64(quantileExact(0.95)(time_transaction)) AS p95
+FROM banco.trazas
+WHERE $__timeFilter(event_timestamp) AND zona IN (${zonas:singlequote})
+GROUP BY t, id_recurso
+ORDER BY t
+
+-----------------------------------------------------------------
+4 - Trazas completas con su cadena causal (Fase 2 §2.1, Fase 5 granularidad C)
+-----------------------------------------------------------------
+SELECT
+  id_transaccion,
+  groupArray(source_service) AS origen,
+  groupArray(id_recurso)     AS destino,
+  count()                    AS saltos,
+  sum(time_transaction)      AS latencia_total_ms
+FROM banco.trazas
+WHERE $__timeFilter(event_timestamp) AND zona IN (${zonas:singlequote})
+GROUP BY id_transaccion
+HAVING saltos > 1
+ORDER BY latencia_total_ms DESC
+LIMIT 100
+
+-----------------------------------------------------------------
+5 - Distribucion de saltos por transaccion (T-DUP7: unidad de analisis)
+-----------------------------------------------------------------
+SELECT saltos, count() AS transacciones
+FROM (SELECT id_transaccion, count() AS saltos FROM banco.trazas
+      WHERE $__timeFilter(event_timestamp) GROUP BY id_transaccion)
+GROUP BY saltos ORDER BY saltos
+
+-----------------------------------------------------------------
+6 - Salud de la ingesta (¿el cableado Kafka->ClickHouse esta vivo?)
+-----------------------------------------------------------------
+SELECT table, num_messages_read, num_commits, assignments.partition_id AS particiones
+FROM system.kafka_consumers
