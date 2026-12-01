@@ -1,0 +1,42 @@
+{
+  "campana": "c-114-d-configuration-drift",
+  "descripcion": "Grupo C·16 [Huang-2017]: la firma estadistica cambia y NO se revierte, sin un solo log de error — objetivo por rol `intermedio` = `audit-d` en arq-d. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "d",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "audit-d"
+      },
+      "mecanismo": "configuration-drift",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "configuration-drift",
+      "objetivo": {
+        "nodo": "audit-d"
+      },
+      "mecanismo": "configuration-drift",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "meseta_s": 1800
+      },
+      "etiqueta": "cambio-de-regimen",
+      "notas": "Grupo C·16 [Huang-2017]: la firma estadistica cambia y NO se revierte, sin un solo log de error",
+      "parametros": {
+        "carga.media": {
+          "a": 1.05
+        }
+      }
+    }
+  ]
+}

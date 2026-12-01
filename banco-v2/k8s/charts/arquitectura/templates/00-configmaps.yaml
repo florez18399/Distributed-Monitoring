@@ -59,10 +59,25 @@ data:
                       id_consumer: "%REQ(X-CONSUMER-ID)%"
                       ip_transaccion: "%UPSTREAM_HOST%"
                       ip_consumer: "%DOWNSTREAM_REMOTE_ADDRESS%"
-                      date_transaction: "%START_TIME(%Y-%m-%dT%H:%M:%S%z)%"
+                      date_transaction: "%START_TIME(%Y-%m-%dT%H:%M:%S.%3f%z)%"
                       endpoint: "%REQ(:PATH)%"
                       tipo_operacion: "%REQ(:METHOD)%"
                       status_response: "%RESPONSE_CODE%"
+                      # E-2. Los tres 503 del motor (shedding, deadline propio y
+                      # fallo de dependencia) y la falla gris del mecanismo D
+                      # comparten codigo de estado o lo ocultan. `X-Causa` es la
+                      # unica cabecera que los separa, y sin registrarla aqui no
+                      # llega a la traza. Vacio ("-") = respuesta normal.
+                      causa_error: "%RESP(X-CAUSA)%"
+                      # E-17b. `causa_error` solo existe si la APP respondio: la
+                      # emite el motor. Cuando Envoy contesta por su cuenta
+                      # —upstream caido (UF), timeout propio (UT), circuito
+                      # abierto (UO), sin ruta (NR)— no hay cabecera que copiar y
+                      # el 503 queda sin atribuir. Medido: 2 filas asi, con
+                      # cuerpo de 95 B contra los 43 B constantes del motor.
+                      # RESPONSE_FLAGS es el unico sitio donde Envoy dice por que
+                      # respondio el. "-" = no intervino.
+                      flags_envoy: "%RESPONSE_FLAGS%"
                       time_transaction: "%DURATION%"
                       req_body_size: "%BYTES_RECEIVED%"
                       resp_body_size: "%BYTES_SENT%"

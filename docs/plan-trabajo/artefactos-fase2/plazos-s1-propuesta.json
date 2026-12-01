@@ -1,0 +1,107 @@
+{
+ "arquitecturas": {
+  "a": {
+   "e2e_pico": 0.012501008145818211,
+   "p": 0.02202202206025991,
+   "piso_n10": [
+    "catalog-api"
+   ],
+   "plazos": {
+    "auth-api": 18,
+    "catalog-api": 319,
+    "orders-api": 299,
+    "payments-api": 265
+   },
+   "timeouts": {
+    "catalog-api->orders-api": 309,
+    "orders-api->payments-api": 275,
+    "payments-api->auth-api": 28
+   }
+  },
+  "b": {
+   "e2e_pico": 0.012731575940585979,
+   "p": 0.004042904301884664,
+   "piso_n10": [],
+   "plazos": {
+    "edge-api": 349,
+    "inventory-api": 119,
+    "ledger-api": 65,
+    "pricing-api": 287
+   },
+   "timeouts": {
+    "edge-api->inventory-api": 129,
+    "edge-api->pricing-api": 297,
+    "inventory-api->ledger-api": 75,
+    "pricing-api->ledger-api": 75
+   }
+  },
+  "c": {
+   "e2e_pico": 0.012207324394636782,
+   "p": 0.004551289526464375,
+   "piso_n10": [
+    "front-c",
+    "auth-c"
+   ],
+   "plazos": {
+    "audit-c": 14,
+    "auth-c": 106,
+    "basket-c": 617,
+    "front-c": 637,
+    "index-c": 119,
+    "ledger-c": 86,
+    "price-c": 520,
+    "search-c": 281
+   },
+   "timeouts": {
+    "auth-c->ledger-c": 96,
+    "basket-c->price-c": 530,
+    "front-c->auth-c": 116,
+    "front-c->basket-c": 627,
+    "front-c->search-c": 291,
+    "index-c->ledger-c": 96,
+    "ledger-c->audit-c": 24,
+    "price-c->ledger-c": 96,
+    "search-c->index-c": 129
+   }
+  },
+  "d": {
+   "e2e_pico": 0.012578616352201259,
+   "p": 0.0036661026535985872,
+   "piso_n10": [
+    "session-d"
+   ],
+   "plazos": {
+    "archive-d": 10,
+    "audit-d": 66,
+    "catalog-d": 269,
+    "edge-d": 695,
+    "inventory-d": 206,
+    "ledger-d": 165,
+    "order-d": 655,
+    "payment-d": 521,
+    "session-d": 185
+   },
+   "timeouts": {
+    "audit-d->archive-d": 20,
+    "catalog-d->inventory-d": 216,
+    "edge-d->catalog-d": 279,
+    "edge-d->order-d": 665,
+    "edge-d->session-d": 195,
+    "inventory-d->ledger-d": 175,
+    "ledger-d->audit-d": 76,
+    "order-d->payment-d": 531,
+    "payment-d->ledger-d": 175,
+    "session-d->ledger-d": 175
+   }
+  }
+ },
+ "banda": [
+  0.005,
+  0.02
+ ],
+ "centro": 0.0125,
+ "delta_ms": 10,
+ "p_pasada1": 0.005280528060008697,
+ "pico_frac": 0.8,
+ "regla": "S1 por cuantil, N10 como piso"
+}

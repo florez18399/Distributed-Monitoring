@@ -59,7 +59,7 @@ spec:
           ports: [ { name: redis, containerPort: 6379 } ]
           resources:
             requests: { memory: {{ $rec.cache.reqMem }}, cpu: {{ $rec.cache.reqCpu }} }
-            limits:   { memory: {{ $rec.cache.limMem }} }
+            limits:   { memory: {{ $rec.cache.limMem }}, cpu: {{ $rec.cache.limCpu }} }
           readinessProbe:
             exec: { command: ["redis-cli","ping"] }
             initialDelaySeconds: 3

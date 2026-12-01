@@ -1,0 +1,42 @@
+{
+  "campana": "c-115-b-cambio-de-nivel",
+  "descripcion": "Grupo C·18 changepoint: salto sostenido, sin rampa. Se diferencia del drift en que es un escalon — objetivo por rol `intermedio` = `inventory-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "inventory-api"
+      },
+      "mecanismo": "cambio-de-nivel",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "cambio-de-nivel",
+      "objetivo": {
+        "nodo": "inventory-api"
+      },
+      "mecanismo": "cambio-de-nivel",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "meseta_s": 1800
+      },
+      "etiqueta": "cambio-de-regimen",
+      "notas": "Grupo C·18 changepoint: salto sostenido, sin rampa. Se diferencia del drift en que es un escalon",
+      "parametros": {
+        "carga.media": {
+          "a": 1.8
+        }
+      }
+    }
+  ]
+}

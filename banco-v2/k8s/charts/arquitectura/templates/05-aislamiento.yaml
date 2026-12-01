@@ -1,0 +1,105 @@
+{{- /*
+E-32 / D-I / T-019 (2026-09-15). Aislamiento de una arquitectura.
+
+Equivale a lo que en el banco v1 daban las redes Docker por zona, y cumple D-I:
+una arquitectura solo habla consigo misma y con el piso global en los TRES
+puntos donde la cadena de captura lo exige. Nada mas cruza la frontera:
+
+  entrada  main-api-gateway (banco-base) -> api-gateway     trafico del generador
+  entrada  clickhouse (banco-base)       -> broker :29092   ingesta de trazas
+  salida   cablear-clickhouse            -> clickhouse       cableado Kafka->CH (hook)
+  salida   todos                         -> kube-dns :53     resolucion de nombres
+
+`kubectl exec` (verificar-e2e, actuador de campanas) va por el API server y no
+por la red de pods: no necesita regla. Chaos Mesh actua desde el nodo.
+*/ -}}
+{{- $ais := .Values.aislamiento -}}
+{{- if $ais.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aislamiento-denegar-todo
+  labels: { arquitectura: {{ .Values.arquitectura.id | quote }}, kind: aislamiento }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aislamiento-dentro-de-la-arquitectura
+  labels: { arquitectura: {{ .Values.arquitectura.id | quote }}, kind: aislamiento }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+    # Sondas del kubelet: salen del propio nodo, no de un pod.
+    - from:
+      {{- range $ais.nodoCidrs }}
+        - ipBlock: { cidr: {{ . }} }
+      {{- end }}
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aislamiento-entrada-del-piso-global
+  labels: { arquitectura: {{ .Values.arquitectura.id | quote }}, kind: aislamiento }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.base.namespace }} } }
+          podSelector: { matchLabels: { app: main-api-gateway } }
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.base.namespace }} } }
+          podSelector: { matchLabels: { app: clickhouse } }
+      ports:
+        - { protocol: TCP, port: 29092 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aislamiento-salida-a-clickhouse
+  labels: { arquitectura: {{ .Values.arquitectura.id | quote }}, kind: aislamiento }
+spec:
+  podSelector: { matchLabels: { nodo: cablear-clickhouse } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ .Values.base.namespace }} } }
+          podSelector: { matchLabels: { app: clickhouse } }
+      ports:
+        - { protocol: TCP, port: 9000 }
+        - { protocol: TCP, port: 8123 }
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: presupuesto-arquitectura
+  labels: { arquitectura: {{ .Values.arquitectura.id | quote }}, kind: aislamiento }
+spec:
+  hard:
+    pods: {{ $ais.cuota.pods | quote }}
+    requests.cpu: {{ $ais.cuota.requestsCpu | quote }}
+    requests.memory: {{ $ais.cuota.requestsMemory | quote }}
+    limits.memory: {{ $ais.cuota.limitsMemory | quote }}
+    # limits.cpu DEJA DE OMITIRSE (2026-10-05). Antes se omitia a proposito para
+    # que la contencion pudiera morder; la consecuencia medida es que el total de
+    # CPU del namespace quedaba ILIMITADO, y un StressChaos de una arquitectura
+    # podia alcanzar a otra. Con 4 arquitecturas y campanas de contencion eso
+    # contamina el eje principal de la tesis. El techo se fija holgado: acota la
+    # fuga entre arquitecturas sin impedir que un nodo llegue a su propio limite.
+    limits.cpu: {{ $ais.cuota.limitsCpu | quote }}
+{{- end }}

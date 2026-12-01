@@ -1,0 +1,19 @@
+{
+  "campana": "c-003-drift-deadline",
+  "descripcion": "Changepoint puro: alguien aprieta el deadline de catalog-api y no lo revierte. El estado nuevo pasa a ser el normal; un detector que siga alarmando a los 20 minutos se esta equivocando, y eso es exactamente lo que esta campana mide.",
+  "arquitectura": "a",
+  "base_tiempo": "simulado",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "ev-drift",
+      "objetivo": { "nodo": "catalog-api" },
+      "mecanismo": "configuration-drift",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 86400, "meseta_s": 259200 },
+      "parametros": { "umbral.deadline_ms": { "a": 1200 } },
+      "etiqueta": "cambio-de-regimen",
+      "notas": "Declarado en base SIMULADA: empieza al terminar el primer dia simulado y dura tres. Traducido a reloj son 576 s y 1 728 s — y esa conversion es justo la que el descriptor original de Fase 2 §2.4 no permitia expresar."
+    }
+  ]
+}

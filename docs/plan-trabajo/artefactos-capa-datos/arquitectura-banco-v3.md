@@ -151,5 +151,5 @@ Ninguna imagen desplegada tiene etiqueta flotante (**T-036**, cerrada 2026-08-27
 
 ---
 
-*Ver también: `comparativa-motores.md` (por qué ClickHouse), `ESTADO-ACTUAL.md §14`
+*Ver también: `comparativa-motores.md` (por qué ClickHouse), `BITÁCORA §14`
 (la migración) y `§15` (aislamiento, capa B y reproducibilidad).*

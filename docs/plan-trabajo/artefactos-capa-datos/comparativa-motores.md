@@ -126,7 +126,7 @@ mediciones lo confirman, y añaden un matiz que el análisis no anticipaba:
 
 **Veredicto:** ninguna base de datos de series temporales gana la capa A, y la capa B —las
 ~40 series que produce Fase 5— es demasiado pequeña para justificar un motor propio. La
-decisión sobre si la capa B necesita base de datos se tomó el **2026-08-27 (T-CD6): sí la lleva, y es este mismo motor** — dos tablas más (`banco.series`, `banco.datasets`), cero componentes nuevos. Ver `ESTADO-ACTUAL.md §15.1`.
+decisión sobre si la capa B necesita base de datos se tomó el **2026-08-27 (T-CD6): sí la lleva, y es este mismo motor** — dos tablas más (`banco.series`, `banco.datasets`), cero componentes nuevos. Ver `BITÁCORA §15.1`.
 
 ## 5. Lo que la migración eliminó
 

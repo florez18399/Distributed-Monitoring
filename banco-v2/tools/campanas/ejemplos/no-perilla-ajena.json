@@ -1,0 +1,12 @@
+{
+  "campana": "no-perilla-ajena",
+  "descripcion": "timeout-arista solo puede mover el plazo de la arista; carga.media es del nodo.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-1", "objetivo": { "arista": { "de": "edge-api", "a": "pricing-api" } },
+      "mecanismo": "timeout-arista", "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 0, "meseta_s": 600 },
+      "parametros": { "carga.media": { "a": 9.0 } }, "etiqueta": "anomalia" }
+  ]
+}

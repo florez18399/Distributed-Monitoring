@@ -1,0 +1,586 @@
+{
+  "uid": "banco-6-1-vista-general",
+  "title": "6.1 · Vista general por arquitectura",
+  "description": "Golden signals por arquitectura, mas la causa del error y la falla gris — las dos cosas que este banco produce a proposito y un dashboard operativo corriente no muestra.",
+  "tags": [
+    "banco",
+    "fase6",
+    "operativo"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "zona",
+        "label": "Arquitectura",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-uid"
+        },
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "query": {
+          "refId": "zona",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT DISTINCT zona FROM banco.trazas ORDER BY zona"
+        },
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Peticiones/s",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT count() / $__interval_s AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'"
+        }
+      ],
+      "id": 1,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Transacciones/s",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT uniqExact(id_transaccion) / $__interval_s AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'"
+        }
+      ],
+      "id": 2,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Saltos/transaccion",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT count() / uniqExact(id_transaccion) AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'"
+        }
+      ],
+      "id": 3,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Latencia p95",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT quantileExact(0.95)(time_transaction) AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'"
+        }
+      ],
+      "id": 4,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Errores 5xx",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT 100 * countIf(status_response >= 500) / count() AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'"
+        }
+      ],
+      "id": 5,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Degradadas (falla gris)",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT 100 * countIf(causa_error = 'degradado') / count() AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'"
+        }
+      ],
+      "id": 6,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Trafico — peticiones/s y transacciones/s",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT $__timeInterval(event_timestamp) AS time,\n       count()                     / $__interval_s AS \"peticiones/s\",\n       uniqExact(id_transaccion)   / $__interval_s AS \"transacciones/s\"\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'\nGROUP BY time ORDER BY time"
+        }
+      ],
+      "id": 7,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2,
+          "custom": {
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Latencia — p50 / p95 / p99",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT $__timeInterval(event_timestamp) AS time,\n       quantileExact(0.50)(time_transaction) AS p50,\n       quantileExact(0.95)(time_transaction) AS p95,\n       quantileExact(0.99)(time_transaction) AS p99\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'\nGROUP BY time ORDER BY time"
+        }
+      ],
+      "id": 8,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Errores — 5xx y 4xx por separado",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT $__timeInterval(event_timestamp) AS time,\n       100 * countIf(status_response >= 500) / count() AS \"5xx %\",\n       100 * countIf(status_response >= 400 AND status_response < 500) / count() AS \"4xx %\"\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'\nGROUP BY time ORDER BY time"
+        }
+      ],
+      "id": 9,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2,
+          "custom": {
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "description": "El 4xx es un rasgo INDEPENDIENTE del estado del servidor: deberia mantenerse plano mientras el 5xx sube y baja con el ciclo. Si se mueven juntos, algo esta mal."
+    },
+    {
+      "type": "timeseries",
+      "title": "Causa del error (E-2)",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT $__timeInterval(event_timestamp) AS time,\n       countIf(causa_error = 'shed')        AS \"saturacion (shedding)\",\n       countIf(causa_error = 'deadline')    AS \"deadline propio\",\n       countIf(causa_error = 'dependencia') AS \"dependencia (cascada)\",\n       countIf(causa_error = 'degradado')   AS \"degradado (200, falla gris)\",\n       countIf(causa_error = 'interno')     AS \"interno\"\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'\nGROUP BY time ORDER BY time"
+        }
+      ],
+      "id": 10,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "description": "Los tres 503 del motor son el mismo codigo de estado. Esta columna es lo unico que los separa, y sin ella el ground truth de Fase 4 es ambiguo. 'degradado' NO es un 503: es un 200 con el cuerpo recortado."
+    },
+    {
+      "type": "timeseries",
+      "title": "Falla gris — tamano de respuesta",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT $__timeInterval(event_timestamp) AS time,\n       avg(resp_body_size)                 AS \"bytes medios\",\n       quantileExact(0.05)(resp_body_size) AS \"p05 bytes\"\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona' AND status_response < 400\nGROUP BY time ORDER BY time"
+        }
+      ],
+      "id": 11,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 0,
+          "custom": {
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      },
+      "description": "El mecanismo D con politica 'parcial' responde 200 con un cuerpo pequeno. El codigo de estado no delata nada y la latencia ENGANA — la respuesta degradada es mas rapida que la sana, porque se salta el trabajo. La caida del p05 del tamano es la senal."
+    },
+    {
+      "type": "table",
+      "title": "Por servicio — golden signals",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT id_recurso                                             AS servicio,\n       round(count() / $__interval_s, 2)                      AS \"req/s\",\n       round(quantileExact(0.50)(time_transaction))           AS \"p50 ms\",\n       round(quantileExact(0.95)(time_transaction))           AS \"p95 ms\",\n       round(100 * countIf(status_response >= 500) / count(), 2) AS \"5xx %\",\n       round(100 * countIf(status_response >= 400 AND status_response < 500) / count(), 2) AS \"4xx %\",\n       round(100 * countIf(causa_error = 'degradado') / count(), 2) AS \"degrad %\",\n       round(avg(resp_body_size))                             AS \"bytes\"\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'\nGROUP BY servicio ORDER BY \"req/s\" DESC"
+        }
+      ],
+      "id": 12
+    },
+    {
+      "type": "table",
+      "title": "Aristas — la topologia que el trafico realmente recorre",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT concat(if(consumer_type = 'external', 'externo', source_service),\n              '  ->  ', id_recurso)                           AS arista,\n       count()                                                AS peticiones,\n       round(count() / $__interval_s, 2)                      AS \"req/s\",\n       round(quantileExact(0.95)(time_transaction))           AS \"p95 ms\",\n       round(100 * countIf(status_response >= 500) / count(), 2) AS \"5xx %\",\n       round(100 * countIf(causa_error != '') / count(), 2)   AS \"no-normal %\",\n       round(avg(resp_body_size))                             AS \"bytes\"\nFROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona = '$zona'\nGROUP BY arista ORDER BY peticiones DESC"
+        }
+      ],
+      "id": 13
+    }
+  ]
+}

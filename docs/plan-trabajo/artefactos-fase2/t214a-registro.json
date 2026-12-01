@@ -1,0 +1,185 @@
+{
+ "anotacion_grafana": "PENDIENTE: la API rechaza admin/admin (E-70)",
+ "antes": {
+  "a": {
+   "plazos": {
+    "auth-api": 300,
+    "catalog-api": 2650,
+    "orders-api": 1700,
+    "payments-api": 1100
+   },
+   "timeouts": {
+    "catalog-api->orders-api": 2100,
+    "orders-api->payments-api": 1400,
+    "payments-api->auth-api": 400
+   }
+  },
+  "b": {
+   "plazos": {
+    "edge-api": 1500,
+    "inventory-api": 500,
+    "ledger-api": 300,
+    "pricing-api": 650
+   },
+   "timeouts": {
+    "edge-api->inventory-api": 600,
+    "edge-api->pricing-api": 800,
+    "inventory-api->ledger-api": 400,
+    "pricing-api->ledger-api": 400
+   }
+  },
+  "c": {
+   "plazos": {
+    "audit-c": 200,
+    "auth-c": 700,
+    "basket-c": 1950,
+    "front-c": 3050,
+    "index-c": 700,
+    "ledger-c": 450,
+    "price-c": 1250,
+    "search-c": 1100
+   },
+   "timeouts": {
+    "auth-c->ledger-c": 550,
+    "basket-c->price-c": 1550,
+    "front-c->auth-c": 900,
+    "front-c->basket-c": 2450,
+    "front-c->search-c": 1400,
+    "index-c->ledger-c": 550,
+    "ledger-c->audit-c": 250,
+    "price-c->ledger-c": 550,
+    "search-c->index-c": 900
+   }
+  },
+  "d": {
+   "plazos": {
+    "archive-d": 200,
+    "audit-d": 350,
+    "catalog-d": 1350,
+    "edge-d": 3300,
+    "inventory-d": 850,
+    "ledger-d": 550,
+    "order-d": 2100,
+    "payment-d": 1350,
+    "session-d": 850
+   },
+   "timeouts": {
+    "audit-d->archive-d": 250,
+    "catalog-d->inventory-d": 1050,
+    "edge-d->catalog-d": 1700,
+    "edge-d->order-d": 2600,
+    "edge-d->session-d": 1050,
+    "inventory-d->ledger-d": 700,
+    "ledger-d->audit-d": 450,
+    "order-d->payment-d": 1700,
+    "payment-d->ledger-d": 700,
+    "session-d->ledger-d": 700
+   }
+  }
+ },
+ "cambio": "plazos y timeouts S1 por cuantil (D-2.10 eje B); carga, cuota, en_vuelo, reservas y memoria SIN TOCAR",
+ "despues": {
+  "a": {
+   "plazos": {
+    "auth-api": 18,
+    "catalog-api": 319,
+    "orders-api": 299,
+    "payments-api": 265
+   },
+   "timeouts": {
+    "catalog-api->orders-api": 309,
+    "orders-api->payments-api": 275,
+    "payments-api->auth-api": 28
+   }
+  },
+  "b": {
+   "plazos": {
+    "edge-api": 349,
+    "inventory-api": 119,
+    "ledger-api": 65,
+    "pricing-api": 287
+   },
+   "timeouts": {
+    "edge-api->inventory-api": 129,
+    "edge-api->pricing-api": 297,
+    "inventory-api->ledger-api": 75,
+    "pricing-api->ledger-api": 75
+   }
+  },
+  "c": {
+   "plazos": {
+    "audit-c": 14,
+    "auth-c": 106,
+    "basket-c": 617,
+    "front-c": 637,
+    "index-c": 119,
+    "ledger-c": 86,
+    "price-c": 520,
+    "search-c": 281
+   },
+   "timeouts": {
+    "auth-c->ledger-c": 96,
+    "basket-c->price-c": 530,
+    "front-c->auth-c": 116,
+    "front-c->basket-c": 627,
+    "front-c->search-c": 291,
+    "index-c->ledger-c": 96,
+    "ledger-c->audit-c": 24,
+    "price-c->ledger-c": 96,
+    "search-c->index-c": 129
+   }
+  },
+  "d": {
+   "plazos": {
+    "archive-d": 10,
+    "audit-d": 66,
+    "catalog-d": 269,
+    "edge-d": 695,
+    "inventory-d": 206,
+    "ledger-d": 165,
+    "order-d": 655,
+    "payment-d": 521,
+    "session-d": 185
+   },
+   "timeouts": {
+    "audit-d->archive-d": 20,
+    "catalog-d->inventory-d": 216,
+    "edge-d->catalog-d": 279,
+    "edge-d->order-d": 665,
+    "edge-d->session-d": 195,
+    "inventory-d->ledger-d": 175,
+    "ledger-d->audit-d": 76,
+    "order-d->payment-d": 531,
+    "payment-d->ledger-d": 175,
+    "session-d->ledger-d": 175
+   }
+  }
+ },
+ "propuesta": "artefactos-fase2/plazos-s1-propuesta.json",
+ "regla_un_cambio": "diff del chart renderizado antes/despues: solo DEADLINE_MS y DOWNSTREAM_CALLS.timeout_ms (verificado 2026-12-01)",
+ "revisiones_helm": {
+  "a": 26,
+  "b": 13,
+  "c": 7,
+  "d": 9
+ },
+ "t214c_medir_desde": "2026-12-01 02:55:53",
+ "tarea": "T-214a",
+ "ventanas_excluidas": [
+  {
+   "desde": "2026-12-01 02:23:01",
+   "hasta": "2026-12-01 02:25:53",
+   "hora_sim": [
+    10.06,
+    11.21
+   ],
+   "motivo": "rollout (E-60)"
+  },
+  {
+   "desde": "2026-12-01 02:25:53",
+   "hasta": "2026-12-01 02:55:53",
+   "motivo": "calentamiento 30 min (T-235)"
+  }
+ ],
+ "verificacion": "/perillas (127.0.0.1:8082) de los 25 nodos = manifiesto: plazo, timeouts, carga, en_vuelo (25/25, 2026-12-01 02:28 UTC)"
+}

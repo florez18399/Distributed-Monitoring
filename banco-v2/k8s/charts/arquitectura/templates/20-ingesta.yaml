@@ -66,12 +66,31 @@ spec:
             - { name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "true" }
             - { name: KAFKA_DELETE_TOPIC_ENABLE, value: "true" }
             - { name: CLUSTER_ID, value: "MkU3OEVBNTcwNTJENDM2Qk" }
+            # E-5 (2026-09-09). CAUSA RAIZ del OOMKill periodico del broker: la
+            # imagen arranca la JVM con `-Xmx1G -Xms1G` por defecto y el cgroup
+            # da 656 Mi. El heap declarado era 1,56x el limite del contenedor,
+            # asi que la JVM no tenia ningun motivo para recolectar antes de los
+            # 1 024 Mi — chocaba con el techo del kernel primero. 25 reinicios en
+            # arq-a, el ultimo el 2026-09-09 02:23.
+            #
+            # Es la doctrina de T-031 y la del propio ClickHouse (limites.xml):
+            # un techo INTERNO por debajo del externo, para que el motor gestione
+            # su propia presion en vez de que el kernel lo mate sin dejar rastro.
+            # Presupuesto: heap 320 + metaspace 96 + code 48 + directa 64 = 528 Mi,
+            # mas pilas de hilos (~50 x 1 Mi); holgura de ~80 Mi sobre 656.
+            # A 9,4 mensajes/s un heap de 320 Mi sobra con creces.
+            - { name: KAFKA_HEAP_OPTS, value: "-Xmx320m -Xms320m" }
+            # Los seis primeros son los que kafka-run-class.sh pondria por defecto
+            # (linea 285); se repiten literalmente porque fijar esta variable
+            # DESACTIVA ese bloque, y omitirlos seria quitarle a Kafka su GC.
+            # Lo nuevo son los tres techos de memoria fuera del heap.
+            - { name: KAFKA_JVM_PERFORMANCE_OPTS, value: "-server -XX:+UseG1GC -XX:MaxGCPauseMillis=20 -XX:InitiatingHeapOccupancyPercent=35 -XX:+ExplicitGCInvokesConcurrent -XX:MaxInlineLevel=15 -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=64m" }
           ports: [ { containerPort: 29092 }, { containerPort: 29093 }, { containerPort: 9092 } ]
           # Guaranteed: su desalojo interrumpe la ingesta, que es el objeto de
           # la tesis (dimensionamiento §5.3).
           resources:
             requests: { memory: {{ $rec.kafka.reqMem }}, cpu: {{ $rec.kafka.reqCpu }} }
-            limits:   { memory: {{ $rec.kafka.reqMem }} }
+            limits:   { memory: {{ $rec.kafka.reqMem }}, cpu: {{ $rec.kafka.limCpu }} }
           readinessProbe:
             tcpSocket: { port: 29092 }
             initialDelaySeconds: 20
@@ -121,13 +140,27 @@ spec:
           imagePullPolicy: IfNotPresent
           resources:
             requests: { memory: 64Mi, cpu: 10m }
-            limits:   { memory: 128Mi }
+            limits:   { memory: 128Mi, cpu: 200m }
           command: ["bash","-c"]
           args:
             - |
               CH="clickhouse-client --host {{ .Values.base.clickhouse }} --database banco"
               until $CH --query "SELECT 1" >/dev/null 2>&1; do echo "esperando a ClickHouse"; sleep 3; done
               until $CH --query "EXISTS TABLE banco.trazas" | grep -q 1; do echo "esperando al esquema"; sleep 3; done
+              # E-2. La columna se anade aqui y no solo en 01-esquema.sql porque
+              # ese fichero solo corre en la INICIALIZACION de un ClickHouse
+              # vacio: sobre el corpus ya capturado no se ejecuta nunca. Es
+              # idempotente, y va ANTES de la vista para que exista el destino.
+              $CH --query "ALTER TABLE banco.trazas ADD COLUMN IF NOT EXISTS causa_error LowCardinality(String)"
+              $CH --query "ALTER TABLE banco.trazas ADD COLUMN IF NOT EXISTS flags_envoy LowCardinality(String)"
+              # La vista se RECREA en cada upgrade, no se conserva con IF NOT
+              # EXISTS. Es la misma regla que values-<id>.yaml: derivada del
+              # chart, nunca editada in situ. Sin esto un cambio de esquema se
+              # aplicaba a la tabla pero no a lo que escribe en ella, y el
+              # despliegue quedaba en un estado intermedio silencioso.
+              # No se pierde nada: los offsets viven en el grupo de consumo de
+              # Kafka y la retencion es de 2 h.
+              $CH --query "DROP VIEW IF EXISTS banco.mv_{{ $a.id }}"
               $CH --multiquery <<'SQL'
               -- Consumidor Kafka. `JSONAsString` deja el mensaje entero como una
               -- sola columna: el formato de Fluent Bit es JSON anidado dos veces
@@ -160,7 +193,15 @@ spec:
                    JSONExtractString(log,'endpoint')    AS ep_full,
                    JSONExtractRaw(log,'id_consumer')    AS cons_raw,
                    JSONExtractString(log,'id_consumer') AS cons_s,
-                   (cons_raw IN ('','null') OR cons_s = '-') AS cons_nulo
+                   (cons_raw IN ('','null') OR cons_s = '-') AS cons_nulo,
+                   -- Envoy escribe "-" cuando la cabecera no viene, y las filas
+                   -- anteriores al cambio no traen el campo (JSONExtractString
+                   -- devuelve ''). Los dos casos son "respuesta normal".
+                   JSONExtractString(log,'causa_error') AS causa_raw,
+                   -- E-17b. Mismo tratamiento que causa_raw: Envoy escribe "-"
+                   -- cuando no intervino, y las filas anteriores a este cambio
+                   -- no traen el campo.
+                   JSONExtractString(log,'flags_envoy') AS flags_raw
               SELECT
                 JSONExtractString(log,'date_transaction') AS date_transaction,
                 splitByChar('?', ep_full)[1]             AS endpoint,
@@ -175,13 +216,15 @@ spec:
                 JSONExtractInt(log,'time_transaction')    AS time_transaction,
                 JSONExtractString(log,'tipo_operacion')   AS tipo_operacion,
                 if(position(ep_full,'?')>0, substring(ep_full, position(ep_full,'?')+1), NULL) AS query_params,
-                parseDateTimeBestEffort(JSONExtractString(log,'date_transaction')) AS event_timestamp,
+                parseDateTime64BestEffort(JSONExtractString(log,'date_transaction'), 3) AS event_timestamp,
                 multiIf(cons_nulo,'external', startsWith(cons_s,'external/'),'external','internal') AS consumer_type,
                 multiIf(cons_nulo,'unknown', position(cons_s,'/')>0, splitByChar('/',cons_s)[1], 'unknown') AS source_zone,
                 multiIf(cons_nulo,'unknown',
                         position(cons_s,'/')>0, extract(cons_s,'^[^/]+/(.+?)(?:-\\d+)?$'),
                         extract(cons_s,'^(.+?)(?:-\\d+)?$')) AS source_service,
-                '{{ $a.id }}' AS zona
+                '{{ $a.id }}' AS zona,
+                if(causa_raw = '-', '', causa_raw)        AS causa_error,
+                if(flags_raw = '-', '', flags_raw)        AS flags_envoy
               FROM banco.kafka_{{ $a.id }}
               WHERE _error = '';
               SQL
@@ -219,5 +262,5 @@ spec:
                 --bootstrap-server broker:29092 --topic {{ .Values.ingesta.kafka.topic }} --from-beginning
           resources:
             requests: { memory: {{ $rec.consumer.reqMem }}, cpu: {{ $rec.consumer.reqCpu }} }
-            limits:   { memory: {{ $rec.consumer.limMem }} }
+            limits:   { memory: {{ $rec.consumer.limMem }}, cpu: {{ $rec.consumer.limCpu }} }
 {{- end }}

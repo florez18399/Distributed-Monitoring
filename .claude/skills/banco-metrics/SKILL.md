@@ -1,11 +1,13 @@
 ---
 name: banco-metrics
-description: Mide CPU, memoria, almacenamiento (y GPU cuando exista) del host y los correlaciona con el estado real del banco experimental — contenedores por zona, HDFS, Kafka, Redis, Spark. Úsalo antes y después de cualquier experimento, campaña de fallos o despliegue de zona, para saber si lo observado en las trazas viene del escenario simulado o de la saturación del host. También calcula el costo en recursos por zona (insumo para dimensionar Kubernetes).
+description: Mide CPU, memoria, almacenamiento, PSI (y GPU cuando exista) del host y los correlaciona con el estado real del banco experimental — pods de k3s por arquitectura (arq-*, banco-base, chaos-mesh) con consumo contra su límite, reinicios y OOM recientes, y procesos del host fuera del banco (coinquilinos como llama-server). Úsalo antes, durante y después de cualquier campaña de fallos o despliegue, para saber si lo observado en las trazas viene del fallo inyectado o de la saturación del host. En el banco v1 (Docker) usa `--modo docker`.
 ---
 
 # banco-metrics — validación de recursos del host vs. estado del banco
 
-Herramienta: `tools/banco-metrics/banco_metrics.py` (Python 3 stdlib, sin dependencias).
+Herramienta: `banco-v2/tools/banco-metrics/banco_metrics.py` (Python 3 stdlib, sin dependencias).
+
+> **2026-09-15 (E-30):** `--modo auto` (por defecto) lee k3s con `kubectl` cuando existen namespaces `arq-*`; antes solo leía Docker y daba falsos `CRIT` por los contenedores del v1 parados. `--deep` (HDFS, Redis streams, Kafka por zona) solo aplica al v1.
 Documentación de umbrales y fuentes: `tools/banco-metrics/README.md`.
 
 ## Cuándo usarla

@@ -1,0 +1,11 @@
+{
+  "campana": "no-objetivo-equivocado",
+  "descripcion": "El plazo es propiedad de la ARISTA (mecanismo B), no del nodo.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-1", "objetivo": { "nodo": "payments-api" }, "mecanismo": "timeout-arista",
+      "actuador": "endpoint-admin", "perfil": { "inicio_s": 0, "meseta_s": 600 },
+      "parametros": { "arista.timeout_ms": { "a": 500 } }, "etiqueta": "anomalia" }
+  ]
+}

@@ -36,10 +36,53 @@ ARQUITECTURAS = [z.strip() for z in os.getenv("ARQUITECTURAS", "").split(",") if
 # degrada, y esta no. Con el ciclo diario deberia mantenerse plana mientras la
 # de 5xx sube y baja.
 TASA_MALFORMADAS = float(os.getenv("TASA_MALFORMADAS", "0.01"))
+# E-1 (2026-09-09). El path malformado llevaba un UUID nuevo en cada peticion:
+# 9 196 de los 9 212 valores distintos de `endpoint` del corpus eran basura
+# irrepetible, sobre una columna LowCardinality, y la granularidad B de Fase 5
+# (una serie por endpoint) quedaba inservible — 9 212 series de una sola
+# observacion. El 404 no necesita que la ruta sea UNICA, necesita que NO EXISTA.
+# Con un conjunto fijo el 4xx sigue siendo observable y ademas es agregable.
+# Las cuatro son sub-paths inertes sobre un nodo VALIDO: nginx las proxya sin
+# tocarlas (nada de `..` ni de %00, que el gateway rechazaria antes de Envoy y
+# dejarian el 4xx sin fila de traza).
+RUTAS_MALFORMADAS = [r.strip() for r in os.getenv(
+    "RUTAS_MALFORMADAS",
+    "/no-existe,/v9/products,/orders/9999999,/products/undefined"
+).split(",") if r.strip()]
 REQUEST_INTERVAL = float(os.getenv("REQUEST_INTERVAL", "0.5"))
 MODES = [m.strip() for m in os.getenv("MODES", "personas").split(",")]
 PERSONA_POOL_SIZE = int(os.getenv("PERSONA_POOL_SIZE", "10"))
-TIME_ACCELERATION = float(os.getenv("TIME_ACCELERATION", "300"))
+# D-C (2026-09-09). Segundos de reloj por hora simulada. 150 => un dia
+# simulado dura 1 h de reloj y una semana simulada 7 h. Antes eran 300 (dia = 2 h,
+# semana = 14 h): con ciclo semanal, 14 h por periodo dejaba menos de dos semanas
+# completas por dia de captura, que no basta para que el ventaneo de Fase 5 tenga
+# repeticiones del periodo largo.
+TIME_ACCELERATION = float(os.getenv("TIME_ACCELERATION", "150"))
+
+# E-25 (2026-09-15). ORIGEN DEL RELOJ SIMULADO. Hasta hoy era el arranque del
+# proceso: cada reinicio del pod volvia a "lunes 00:00" y la fase del ciclo de
+# una fila solo podia reconstruirse conociendo el startTime del pod. Con un origen
+# fijo el reloj simulado es CONTINUO a traves de reinicios y redespliegues.
+# Acepta ISO-8601 ('2026-09-09T05:57:52Z') o epoch en segundos.
+_origen = os.getenv("RELOJ_ORIGEN", "").strip()
+if not _origen:
+    RELOJ_ORIGEN = time.time()
+elif re.match(r"^\d+(\.\d+)?$", _origen):
+    RELOJ_ORIGEN = float(_origen)
+else:
+    from datetime import datetime as _dt
+    RELOJ_ORIGEN = _dt.fromisoformat(_origen.replace("Z", "+00:00")).timestamp()
+
+# Variabilidad declarada de la linea base (2026-09-15, revalidacion §5). Semilla
+# fija => la MISMA secuencia de "normalidad" se reproduce en otro despliegue.
+SEMILLA = int(os.getenv("SEMILLA", "20260915"))
+try:
+    VARIABILIDAD = json.loads(os.getenv("VARIABILIDAD", "{}"))
+except json.JSONDecodeError:
+    VARIABILIDAD = {}
+
+# E-25. Destino del registro del reloj (`banco.reloj`). Vacio = no se registra.
+CLICKHOUSE_URL = os.getenv("CLICKHOUSE_URL", "").rstrip("/")
 
 # Parse persona mix: "casual:0.5,power:0.2,window:0.3"
 _mix_raw = os.getenv("PERSONA_MIX", "casual:0.5,power:0.2,window:0.3")
@@ -73,6 +116,11 @@ class EndpointDiscovery:
         self.zone_map = {}  # { "arq-a": ["catalog-api", "orders-api", ...] }
         # { "arq-a": {"BROWSING": ("catalog-api", "/products"), ...} }
         self.entradas = {}
+        # { "arq-a": {"curva_laboral": [...], "curva_finde": [...], ...} }
+        # D-B (RTA del usuario): el perfil de trafico debe poder ser PROPIO de cada
+        # arquitectura (p. ej. una con cargas nocturnas). Sin declararlo, la
+        # arquitectura usa el perfil comun.
+        self.perfiles = {}
 
     def discover(self):
         zones = self._discover_zones_from_confs()
@@ -162,6 +210,8 @@ class EndpointDiscovery:
         # `trafico` traduce estado de persona -> (nodo, path). Sin el, el
         # generador tendria que saber que existe un `catalog-api` — que es
         # exactamente el acoplamiento con la arquitectura A que T-029 elimina.
+        if isinstance(data.get("perfil_temporal"), dict):
+            self.perfiles[zone_id] = data["perfil_temporal"]
         trafico = data.get("trafico")
         if trafico:
             self.entradas[zone_id] = {
@@ -204,7 +254,9 @@ class RateController:
         return self.base_interval / self.multiplier
 
     def current_pool_size(self, base_pool):
-        return max(1, int(base_pool * self.multiplier))
+        # Redondeo al entero mas cercano (antes `int`, que truncaba): con el pool
+        # repartido por arquitectura, 10 x 0,5 / 2 = 2,5 debe dar 3, no 2.
+        return max(1, int(base_pool * self.multiplier + 0.5))
 
 
 # ============================================================
@@ -262,6 +314,25 @@ STATE_ENDPOINTS = {
 # Speed factor per persona type (lower = faster)
 PERSONA_SPEED = {"casual": 1.5, "power": 0.5, "window": 2.0}
 
+# E-4 (2026-09-09). Dos columnas del esquema estaban MUERTAS en las 2 565 153
+# filas del corpus: `tipo_operacion` tenia un unico valor (GET) y `query_params`
+# era NULL en todas. No es un detalle cosmetico — son dos de las 18 columnas, y
+# Fase 5 no puede construir ningun estadistico sobre una constante.
+#
+# El checkout pasa a POST con cuerpo: da un segundo valor a `tipo_operacion` y,
+# de paso, hace de `req_body_size` una variable en vez de una constante.
+METODO_POR_ESTADO = {State.CHECKOUT: "POST"}
+
+# El listado lleva parametros de consulta. La vista materializada ya los separa
+# del path (`splitByChar('?', ...)`), asi que esto NO ensucia `endpoint`: llena
+# `query_params` sin tocar la cardinalidad que E-1 acaba de acotar. Conjunto
+# fijo y pequeno por la misma razon.
+QUERY_POR_ESTADO = {
+    State.BROWSING:  ["cat=electronics&page=1", "cat=homeware&page=1",
+                      "cat=apparel&page=2", "page=1&sort=price"],
+    State.SELECTING: ["id=1", "id=2", "id=3"],
+}
+
 
 class Persona:
     """A single user session following a state machine."""
@@ -303,9 +374,15 @@ class Persona:
         # el gateway lo rechazaria y la peticion no llegaria a Envoy — no habria
         # fila de traza y el 4xx seria invisible, que es justo lo contrario de
         # lo que se busca.
-        if malformada:
-            return f"/{self.zone}/{app}/no-existe-{uuid.uuid4().hex[:6]}"
+        if malformada and RUTAS_MALFORMADAS:
+            return f"/{self.zone}/{app}{random.choice(RUTAS_MALFORMADAS)}"
+        qs = QUERY_POR_ESTADO.get(self.state)
+        if qs:
+            return f"/{self.zone}/{app}{path}?{random.choice(qs)}"
         return f"/{self.zone}/{app}{path}"
+
+    def get_method(self):
+        return METODO_POR_ESTADO.get(self.state, "GET")
 
     @property
     def speed_factor(self):
@@ -315,35 +392,42 @@ class Persona:
 class PersonaEngine:
     """Spawns and manages persona state machine coroutines."""
 
-    def __init__(self, zone_map, rate_controller, gateway_url, entradas=None):
+    def __init__(self, zone_map, rate_controllers, gateway_url, entradas=None):
         self.zone_map = zone_map
         self.zones = list(zone_map.keys())
         # Por arquitectura: estado de persona -> (nodo, path). Ver T-029.
         self.entradas = entradas or {}
-        self.rate_controller = rate_controller
+        # E-22 (2026-09-15). UN controlador de tasa y UN pool por arquitectura.
+        # Con un pool comun, de noche (m ~ 0,1) habia UNA persona para todo el
+        # banco, que elegia arquitectura por sesion: la otra se quedaba sin trafico
+        # hasta 530 s y A y B no se observaban a la vez. Ahora cada arquitectura
+        # tiene como minimo una persona, y su multiplicador propio.
+        self.rate_controllers = rate_controllers
         self.gateway_url = gateway_url
         self.stats = RequestStats()
 
     async def run(self):
-        log.info("[PERSONA-ENGINE] Starting with base pool=%d", PERSONA_POOL_SIZE)
-        active_tasks = set()
+        log.info("[PERSONA-ENGINE] Starting with base pool=%d repartido en %d arquitectura(s)",
+                 PERSONA_POOL_SIZE, len(self.zones))
+        activas = {z: set() for z in self.zones}
+        base_por_zona = PERSONA_POOL_SIZE / max(1, len(self.zones))
 
         while True:
-            target_pool = self.rate_controller.current_pool_size(PERSONA_POOL_SIZE)
-            # Spawn new personas to fill pool
-            while len(active_tasks) < target_pool:
-                task = asyncio.create_task(self._run_persona())
-                active_tasks.add(task)
-                task.add_done_callback(active_tasks.discard)
+            for zone in self.zones:
+                objetivo = self.rate_controllers[zone].current_pool_size(base_por_zona)
+                while len(activas[zone]) < objetivo:
+                    task = asyncio.create_task(self._run_persona(zone))
+                    activas[zone].add(task)
+                    task.add_done_callback(activas[zone].discard)
 
             await asyncio.sleep(0.5)
 
-    async def _run_persona(self):
+    async def _run_persona(self, zone):
         ptype = random.choices(
             list(PERSONA_MIX.keys()),
             weights=list(PERSONA_MIX.values())
         )[0]
-        zone = random.choice(self.zones)
+        rate_controller = self.rate_controllers[zone]
         persona = Persona(ptype, zone, entradas=self.entradas.get(zone))
 
         log.info("[PERSONA %s-%s] %s | IDLE -> BROWSING", ptype, persona.session_id, zone)
@@ -355,7 +439,7 @@ class PersonaEngine:
                 if endpoint:
                     await self._make_request(session, endpoint, persona)
 
-                sleep_time = self.rate_controller.current_interval * persona.speed_factor
+                sleep_time = rate_controller.current_interval * persona.speed_factor
                 sleep_time *= random.uniform(0.7, 1.3)
                 await asyncio.sleep(sleep_time)
 
@@ -378,55 +462,223 @@ class PersonaEngine:
     async def _make_request(self, session, endpoint, persona):
         url = f"{self.gateway_url}{endpoint}"
         headers = {"X-CONSUMER-ID": persona.consumer_id}
+        metodo = persona.get_method()
+        cuerpo = None
+        if metodo == "POST":
+            cuerpo = {"session": persona.session_id, "persona": persona.persona_type,
+                      "items": [{"id": i, "qty": random.randint(1, 4)}
+                                for i in random.sample([1, 2, 3], random.randint(1, 3))]}
         start = time.time()
         try:
-            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            async with session.request(metodo, url, json=cuerpo, headers=headers,
+                                       timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 await resp.read()
                 duration_ms = (time.time() - start) * 1000
                 persona.request_count += 1
                 self.stats.record(resp.status, duration_ms)
-                log.debug("[PERSONA %s-%s] GET %s -> %d (%.0fms)",
-                          persona.persona_type, persona.session_id, endpoint, resp.status, duration_ms)
+                log.debug("[PERSONA %s-%s] %s %s -> %d (%.0fms)",
+                          persona.persona_type, persona.session_id, metodo, endpoint,
+                          resp.status, duration_ms)
         except Exception as e:
             duration_ms = (time.time() - start) * 1000
             self.stats.record("ERR", duration_ms)
-            log.debug("[PERSONA %s-%s] GET %s -> ERROR: %s",
-                      persona.persona_type, persona.session_id, endpoint, str(e))
+            log.debug("[PERSONA %s-%s] %s %s -> ERROR: %s",
+                      persona.persona_type, persona.session_id, metodo, endpoint, str(e))
 
 
 # ============================================================
 # Mode 2: Temporal Workload Patterns
 # ============================================================
 
-# Daily traffic curve: (hour, multiplier)
-DAILY_CURVE = [
-    (0, 0.1), (5, 0.1), (8, 0.7), (12, 1.0),
-    (13, 1.0), (17, 0.8), (20, 0.3), (24, 0.1)
+# =============================================================================
+# CICLO TEMPORAL — dia y semana (D-C, 2026-09-09)
+# =============================================================================
+# Hasta hoy solo existia el ciclo diario y `% 24` lo hacia estrictamente
+# periodico: todos los dias simulados eran el mismo dia. Las escalas "jornada" y
+# "semana" del barrido de ventanas de Fase 5 no tenian nada que medir, porque no
+# habia ninguna estructura de periodo mayor que el dia en los datos.
+#
+# Ahora el tiempo simulado avanza sin envolver en 24 h: se descompone en
+# (dia_de_la_semana, hora), y el multiplicador es el producto de dos factores.
+# Un detector que aprenda solo el ciclo diario debe fallar el lunes y el sabado
+# — que es justamente la clase de falso positivo estacional que la tesis quiere
+# poder distinguir de una anomalia real.
+
+# Laborable: valle nocturno, rampa de manana, meseta de mediodia, caida de tarde.
+CURVA_LABORAL = [
+    (0, 0.10), (5, 0.10), (8, 0.70), (12, 1.00),
+    (13, 1.00), (17, 0.80), (20, 0.30), (24, 0.10)
 ]
+# Fin de semana: NO es el laborable escalado. Arranca mas tarde, no tiene el
+# pico de mediodia de oficina y su maximo cae por la tarde-noche. Un factor
+# multiplicativo por dia no produce este cambio de FORMA, y es el cambio de
+# forma —no el de nivel— lo que separa a los modelos.
+CURVA_FINDE = [
+    (0, 0.18), (7, 0.12), (11, 0.45), (14, 0.60),
+    (18, 0.75), (21, 0.55), (24, 0.18)
+]
+# -----------------------------------------------------------------------------
+# D-2.9 (RTA del usuario, 2026-11-10): el FIN DE SEMANA SE ELIMINA del banco.
+# No se borra el codigo: queda un solo interruptor, porque la RTA dice
+# explicitamente «en fases posteriores veremos si la agregamos de nuevo».
+#   CICLO_SEMANAL=0 (por defecto)  los siete dias son laborables, mismo nivel;
+#                                  `CURVA_FINDE` queda sin usar y el atipico
+#                                  'festivo' no se sortea.
+#   CICLO_SEMANAL=1                comportamiento de T-213/T-217: sabado y
+#                                  domingo con forma propia y nivel por dia.
+# Riesgo anotado en 03-fase2, §Riesgos: sin estacionalidad semanal el corpus no
+# contiene el falso positivo estacional, luego la tasa de falsos positivos que
+# se mida aqui es COTA OPTIMISTA frente a un sistema real, y la escala «semana»
+# del barrido de Fase 5 no tiene estructura propia que medir hasta que vuelva.
+CICLO_SEMANAL = os.getenv("CICLO_SEMANAL", "0").strip().lower() in ("1", "true", "si", "yes")
+
+# Nivel por dia (lunes=0 ... domingo=6). El lunes carga la cola del fin de
+# semana y el viernes decae; no son iguales entre si a proposito.
+FACTOR_DIA_SEMANAL = [1.05, 1.00, 1.00, 1.00, 0.92, 0.85, 0.75]
+DIAS = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"]
+
+FACTOR_DIA = FACTOR_DIA_SEMANAL if CICLO_SEMANAL else [1.0] * 7
+FINDE = {5, 6} if CICLO_SEMANAL else set()
+
+# Compatibilidad: el nombre viejo sigue existiendo y apunta a la curva laboral.
+DAILY_CURVE = CURVA_LABORAL
+
+
+def _interpolar(curva, hour):
+    for i in range(len(curva) - 1):
+        h0, m0 = curva[i]
+        h1, m1 = curva[i + 1]
+        if h0 <= hour < h1:
+            t = (hour - h0) / (h1 - h0)
+            return m0 + t * (m1 - m0)
+    return curva[-1][1]
+
+
+class VariabilidadLineaBase:
+    """Variabilidad DECLARADA de la linea base (2026-09-15).
+
+    Por que existe. Medido el 2026-09-15 (artefactos-fase2/revalidacion-corpus-
+    2026-09-15.md): la intensidad era una funcion determinista y estrictamente
+    periodica del reloj — el total semanal variaba un 0,66 % entre semanas y el
+    error era 0 en todas las noches. Sobre un "normal" asi, cualquier fallo
+    inyectado es trivial de detectar y los cuatro modelos empatan
+    [Wu-2021-Benchmark]. Todo lo que produce esta clase es NORMAL: se registra
+    en `banco.reloj` para poder usarlo como covariable, nunca como etiqueta.
+
+    Cuatro componentes multiplicativos sobre la curva, todos deterministas dada la
+    SEMILLA y el instante simulado — un reinicio del generador reproduce
+    exactamente la misma secuencia, sin estado que perder:
+
+      suave      ruido de baja frecuencia: exp(suma de sinusoides de periodos
+                 inconmensurables y fases sorteadas). Comun a todo el banco
+                 (la demanda del "mundo") + una parte propia por arquitectura.
+                 Rompe la identidad entre semanas sin romper el ciclo.
+      dia        factor log-normal por dia simulado: un martes no es igual al
+                 anterior.
+      atipico    con probabilidad p por dia: 'festivo' (dia laborable con curva
+                 de fin de semana) o 'pico' (cierre de mes). Anomalias
+                 CONTEXTUALES benignas [Chandola-2009]: normales por declaracion.
+      estacional ciclo largo de varias semanas: deriva lenta y ACOTADA del nivel
+                 (concept drift benigno [Blazquez-2021]) que no desplaza el
+                 punto de operacion calibrado de forma permanente.
+    """
+
+    # Amplitudes elegidas por simulacion (8 semanas, 2026-09-15): variacion
+    # semanal de la carga ~6-8 % y m acotado a 1,25. Con la carga ~ m^2 (E-23),
+    # m = 1,25 ya es 1,56x el pico calibrado; mas arriba el error de linea base
+    # saldria de la banda 0,5-2 % de T-214 y el "normal" dejaria de serlo.
+    DEFECTOS = {
+        "suave_global_sigma": 0.07, "suave_global_periodos_h": [5.3, 11.9, 27.7, 61.1],
+        "suave_zona_sigma": 0.03, "suave_zona_periodos_h": [3.1, 7.7, 17.3],
+        "dia_sigma": 0.04,
+        "atipico_prob": 0.07, "pico_factor": 1.15, "festivo_factor": 0.85,
+        "estacional_amplitud": 0.04, "estacional_semanas": 8,
+        "m_max": 1.25,
+    }
+
+    def __init__(self, semilla, cfg=None):
+        import math
+        self.math = math
+        self.semilla = semilla
+        self.cfg = dict(self.DEFECTOS, **(cfg or {}))
+        self._zonas = {}
+        self.global_ = self._componentes("global", self.cfg["suave_global_sigma"],
+                                         self.cfg["suave_global_periodos_h"])
+
+    def _componentes(self, clave, sigma, periodos):
+        rng = random.Random("%s:suave:%s" % (self.semilla, clave))
+        # K sinusoides de amplitud a tienen varianza K*a^2/2: a = sigma*sqrt(2/K)
+        a = sigma * (2.0 / max(1, len(periodos))) ** 0.5
+        return [(a, p, rng.uniform(0, 2 * self.math.pi)) for p in periodos]
+
+    def _suave(self, comps, horas):
+        return sum(a * self.math.sin(2 * self.math.pi * horas / p + f) for a, p, f in comps)
+
+    def dia(self, dia_absoluto):
+        rng = random.Random("%s:dia:%d" % (self.semilla, dia_absoluto))
+        f = self.math.exp(rng.gauss(0.0, self.cfg["dia_sigma"]))
+        atipico = ""
+        if rng.random() < self.cfg["atipico_prob"]:
+            # Sin ciclo semanal no hay 'festivo': es un dia con FORMA de fin de
+            # semana, y esa forma deja de existir (D-2.9, 2026-11-10).
+            otro = "festivo" if CICLO_SEMANAL else "pico"
+            atipico = "pico" if rng.random() < 0.5 else otro
+        return f, atipico
+
+    def factores(self, zona, horas_totales, dia_semana):
+        if zona not in self._zonas:
+            self._zonas[zona] = self._componentes("zona:" + zona, self.cfg["suave_zona_sigma"],
+                                                  self.cfg["suave_zona_periodos_h"])
+        f_dia, atipico = self.dia(int(horas_totales // 24))
+        if dia_semana in FINDE and atipico == "festivo":
+            atipico = ""                       # un festivo en sabado no es atipico
+        semanas = horas_totales / 168.0
+        return {
+            "f_suave_global": self.math.exp(self._suave(self.global_, horas_totales)),
+            "f_suave_zona": self.math.exp(self._suave(self._zonas[zona], horas_totales)),
+            "f_dia": f_dia,
+            "f_estacional": 1.0 + self.cfg["estacional_amplitud"] * self.math.sin(
+                2 * self.math.pi * semanas / self.cfg["estacional_semanas"]),
+            "atipico": atipico,
+        }
 
 
 class TemporalEngine:
-    """Modulates RateController based on simulated time of day."""
+    """Modula UN RateController por arquitectura segun el reloj simulado.
 
-    def __init__(self, rate_controller, acceleration=300, events=None):
-        self.rate_controller = rate_controller
+    m_efectivo = curva(dia, hora) x FACTOR_DIA x variabilidad declarada, acotado.
+    Cada arquitectura puede declarar su `perfil_temporal` en el manifiesto
+    (curva_laboral, curva_finde, factor_dia, escala); si no, usa el comun.
+    """
+
+    def __init__(self, rate_controllers, acceleration=150, events=None, perfiles=None,
+                 variabilidad=None, origen=None):
+        self.rate_controllers = rate_controllers
         self.acceleration = acceleration  # real seconds per simulated hour
         self.events = events or []
-        self.start_time = time.time()
+        self.start_time = origen if origen is not None else time.time()
+        self.perfiles = perfiles or {}
+        self.variabilidad = variabilidad
+        self._buffer = []
+
+    def _simulated_time(self):
+        """(dia_semana 0-6, hora 0-24). El reloj NO envuelve en 24 h."""
+        horas_totales = (time.time() - self.start_time) / self.acceleration
+        dia = int(horas_totales // 24) % 7
+        return dia, horas_totales % 24
 
     def _simulated_hour(self):
-        elapsed = time.time() - self.start_time
-        sim_hours = (elapsed / self.acceleration) % 24
-        return sim_hours
+        return self._simulated_time()[1]
 
-    def _base_multiplier(self, hour):
-        for i in range(len(DAILY_CURVE) - 1):
-            h0, m0 = DAILY_CURVE[i]
-            h1, m1 = DAILY_CURVE[i + 1]
-            if h0 <= hour < h1:
-                t = (hour - h0) / (h1 - h0)
-                return m0 + t * (m1 - m0)
-        return 0.1
+    def _base_multiplier(self, hour, dia=0, perfil=None, atipico=""):
+        perfil = perfil or {}
+        laboral = perfil.get("curva_laboral", CURVA_LABORAL)
+        finde = perfil.get("curva_finde", CURVA_FINDE)
+        factor_dia = perfil.get("factor_dia", FACTOR_DIA)
+        usa_finde = dia in FINDE or atipico == "festivo"
+        curva = finde if usa_finde else laboral
+        nombre = "finde" if dia in FINDE else ("festivo" if usa_finde else "laboral")
+        return _interpolar(curva, hour) * factor_dia[dia] * float(perfil.get("escala", 1.0)), nombre
 
     def _active_event(self, hour):
         for evt in self.events:
@@ -445,28 +697,120 @@ class TemporalEngine:
         if hour < 20: return "evening_decline"
         return "night"
 
+    def calcular(self, zona, ahora=None):
+        """Todo lo que decide el multiplicador de `zona` en un instante. Puro:
+        se puede llamar fuera del bucle (pruebas, reconstruccion del corpus)."""
+        t = time.time() if ahora is None else ahora
+        horas_totales = (t - self.start_time) / self.acceleration
+        dia, hour = int(horas_totales // 24) % 7, horas_totales % 24
+        v = (self.variabilidad.factores(zona, horas_totales, dia) if self.variabilidad
+             else {"f_suave_global": 1.0, "f_suave_zona": 1.0, "f_dia": 1.0,
+                   "f_estacional": 1.0, "atipico": ""})
+        m_curva, curva = self._base_multiplier(hour, dia, self.perfiles.get(zona), v["atipico"])
+        if v["atipico"] == "pico":
+            m_curva *= self.variabilidad.cfg["pico_factor"]
+        elif v["atipico"] == "festivo":
+            # curva de fin de semana con el nivel de un festivo, no el del sabado
+            m_curva *= self.variabilidad.cfg["festivo_factor"] / FACTOR_DIA[dia]
+        m = m_curva * v["f_suave_global"] * v["f_suave_zona"] * v["f_dia"] * v["f_estacional"]
+        evento = self._active_event(hour)
+        if evento:
+            m = evento.get("multiplier", m)
+        if self.variabilidad:
+            m = min(m, self.variabilidad.cfg["m_max"])
+        return {"ts": t, "zona": zona, "horas_totales": horas_totales, "dia": dia, "hora": hour,
+                "curva": curva, "m_curva": m_curva, "m": m,
+                "evento": evento["type"] if evento else "", **v}
+
+    async def _registrar(self, session, forzar=False):
+        """E-25. Vuelca el reloj a banco.reloj en lotes. Un fallo NO detiene el
+        trafico: se avisa y el lote se descarta."""
+        if not CLICKHOUSE_URL or not self._buffer or (len(self._buffer) < 12 and not forzar):
+            return
+        lote, self._buffer = self._buffer, []
+        cuerpo = "\n".join(json.dumps(f) for f in lote)
+        try:
+            async with session.post(CLICKHOUSE_URL + "/", params={
+                    "query": "INSERT INTO banco.reloj FORMAT JSONEachRow"},
+                    data=cuerpo.encode(), timeout=aiohttp.ClientTimeout(total=10)) as r:
+                if r.status != 200:
+                    log.warning("[RELOJ] ClickHouse respondio %d: %s", r.status, (await r.text())[:200])
+        except Exception as e:  # noqa: BLE001
+            log.warning("[RELOJ] no se pudo registrar el lote (%d filas): %s", len(lote), e)
+
+    async def _crear_tabla(self, session):
+        if not CLICKHOUSE_URL:
+            return
+        try:
+            async with session.post(CLICKHOUSE_URL + "/", data=DDL_RELOJ.encode(),
+                                    timeout=aiohttp.ClientTimeout(total=15)) as r:
+                if r.status != 200:
+                    log.warning("[RELOJ] no se pudo crear banco.reloj: %s", (await r.text())[:200])
+        except Exception as e:  # noqa: BLE001
+            log.warning("[RELOJ] ClickHouse inalcanzable al arrancar: %s", e)
+
+    def _fila(self, e, pool):
+        return {
+            "ts": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(e["ts"])) + ".%03d" % int(e["ts"] % 1 * 1000),
+            "zona": e["zona"].replace("arq-", ""), "semilla": SEMILLA,
+            "semana_sim": int(e["horas_totales"] // 168), "dia_semana": e["dia"],
+            "hora_sim": round(e["hora"], 4), "curva": e["curva"],
+            "m_curva": round(e["m_curva"], 5), "f_suave_global": round(e["f_suave_global"], 5),
+            "f_suave_zona": round(e["f_suave_zona"], 5), "f_dia": round(e["f_dia"], 5),
+            "f_estacional": round(e["f_estacional"], 5), "atipico": e["atipico"],
+            "m_efectivo": round(e["m"], 5), "pool": pool, "evento": e["evento"]}
+
     async def run(self):
-        log.info("[TEMPORAL] Starting (acceleration=%ds/sim-hour)", int(self.acceleration))
-        while True:
-            hour = self._simulated_hour()
-            multiplier = self._base_multiplier(hour)
-            phase = self._phase_name(hour)
+        log.info("[TEMPORAL] Starting (acceleration=%ds/sim-hour, dia=%.2fh reloj, "
+                 "semana=%.1fh reloj, origen=%s, semilla=%s, variabilidad=%s)",
+                 int(self.acceleration), self.acceleration * 24 / 3600.0,
+                 self.acceleration * 24 * 7 / 3600.0,
+                 time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.start_time)), SEMILLA,
+                 "si" if self.variabilidad else "no")
+        base = PERSONA_POOL_SIZE / max(1, len(self.rate_controllers))
+        async with aiohttp.ClientSession() as session:
+            await self._crear_tabla(session)
+            while True:
+                for zona, rc in self.rate_controllers.items():
+                    e = self.calcular(zona)
+                    rc.multiplier = e["m"]
+                    pool = rc.current_pool_size(base)
+                    log.info(
+                        "[TEMPORAL] %s Sim %s %02d:%02d | %s%s%s | m_curva %.2f -> m %.2f | Pool: %d",
+                        zona, DIAS[e["dia"]], int(e["hora"]), int((e["hora"] % 1) * 60),
+                        self._phase_name(e["hora"]),
+                        " (%s)" % e["curva"] if e["curva"] != "laboral" else "",
+                        " [%s]" % e["atipico"] if e["atipico"] else "", e["m_curva"], e["m"], pool)
+                    self._buffer.append(self._fila(e, pool))
+                await self._registrar(session)
+                await asyncio.sleep(5)
 
-            event = self._active_event(hour)
-            event_label = ""
-            if event:
-                multiplier = event.get("multiplier", multiplier)
-                event_label = f" ({event['type']} active)"
 
-            self.rate_controller.multiplier = multiplier
-            pool = self.rate_controller.current_pool_size(PERSONA_POOL_SIZE)
-
-            log.info(
-                "[TEMPORAL] Sim %02d:%02d | %s | Multiplier: %.2f | Pool: %d%s",
-                int(hour), int((hour % 1) * 60),
-                phase, multiplier, pool, event_label
-            )
-            await asyncio.sleep(5)
+DDL_RELOJ = """
+CREATE TABLE IF NOT EXISTS banco.reloj
+(
+  ts             DateTime64(3),
+  zona           LowCardinality(String),
+  semilla        UInt64,
+  semana_sim     UInt32,
+  dia_semana     UInt8,
+  hora_sim       Float32,
+  curva          LowCardinality(String),
+  m_curva        Float32,
+  f_suave_global Float32,
+  f_suave_zona   Float32,
+  f_dia          Float32,
+  f_estacional   Float32,
+  atipico        LowCardinality(String),
+  m_efectivo     Float32,
+  pool           UInt16,
+  evento         LowCardinality(String)
+)
+ENGINE = MergeTree
+PARTITION BY toYYYYMMDD(ts)
+ORDER BY (zona, ts)
+TTL toDateTime(ts) + INTERVAL 400 DAY
+"""
 
 
 # ============================================================
@@ -748,7 +1092,6 @@ class TrafficOrchestrator:
 
     def __init__(self):
         self.discovery = EndpointDiscovery(CONF_DIR, ZONE_MANIFEST_DIR)
-        self.rate_controller = RateController(REQUEST_INTERVAL)
 
     async def run(self):
         # Apagado ordenado: en un contenedor este proceso es PID 1, y el kernel
@@ -792,17 +1135,24 @@ class TrafficOrchestrator:
         log.info("[ORCHESTRATOR] Active modes: %s", ", ".join(MODES))
 
         tasks = []
+        rate_controllers = {z: RateController(REQUEST_INTERVAL) for z in zone_map}
+        if self.discovery.perfiles:
+            log.info("[ORCHESTRATOR] perfil temporal propio: %s", ", ".join(sorted(self.discovery.perfiles)))
 
         # Stats reporter
         stats = None
         if "personas" in MODES:
-            engine = PersonaEngine(zone_map, self.rate_controller, GATEWAY_URL,
+            engine = PersonaEngine(zone_map, rate_controllers, GATEWAY_URL,
                                    entradas=self.discovery.entradas)
             stats = engine.stats
             tasks.append(asyncio.create_task(engine.run()))
 
         if "temporal" in MODES:
-            engine = TemporalEngine(self.rate_controller, TIME_ACCELERATION, TEMPORAL_EVENTS)
+            variabilidad = (None if VARIABILIDAD.get("desactivada")
+                            else VariabilidadLineaBase(SEMILLA, VARIABILIDAD))
+            engine = TemporalEngine(rate_controllers, TIME_ACCELERATION, TEMPORAL_EVENTS,
+                                    perfiles=self.discovery.perfiles, variabilidad=variabilidad,
+                                    origen=RELOJ_ORIGEN)
             tasks.append(asyncio.create_task(engine.run()))
 
         if "anomaly" in MODES:

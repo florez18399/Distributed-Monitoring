@@ -1,0 +1,27 @@
+{
+  "campana": "c-011-a-latencia-auth",
+  "descripcion": "Primera inyeccion L1 (T-215): timing fault [Avizienis-2004] sobre la hoja de la cadena A. 250 ms +- 60 ms de latencia de red en auth-api, por debajo de todos los plazos (deadline 2000 ms, timeout de payments 2500 ms): respuestas correctas pero lentas. La tasa de error NO deberia moverse; un detector que solo mire error no lo ve. Precedida de control negativo.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": { "nodo": "auth-api" },
+      "mecanismo": "latencia-red",
+      "actuador": "chaos-mesh",
+      "perfil": { "inicio_s": 0, "meseta_s": 600 },
+      "etiqueta": "normal"
+    },
+    {
+      "id": "red-lenta",
+      "objetivo": { "nodo": "auth-api" },
+      "mecanismo": "latencia-red",
+      "actuador": "chaos-mesh",
+      "perfil": { "inicio_s": 900, "meseta_s": 600 },
+      "parametros": { "red.latencia_ms": { "a": 250 }, "red.jitter_ms": { "a": 60 } },
+      "etiqueta": "anomalia",
+      "notas": "NetworkChaos delay sobre el pod: afecta a eth0 (Envoy y el core) pero no a localhost, asi que el access.log sigue escribiendose sin retraso."
+    }
+  ]
+}

@@ -272,7 +272,7 @@ Tres componentes del piso tienen tamaño definido a ojo. Cada uno necesita un pr
 >
 > **T-S1 y T-B1 se cierran sin ejecutarse: los componentes que dimensionaban ya no existen.**
 > `spark-processor`, Trino, HDFS, Hive y PostgreSQL fueron retirados el 2026-08-26 y
-> sustituidos por un solo ClickHouse (`ESTADO-ACTUAL.md §14`).
+> sustituidos por un solo ClickHouse (`BITÁCORA §14`).
 >
 > Las cifras que este documento fija para esos componentes quedan como registro histórico
 > del banco v1/v2, no como objetivo de trabajo. Lo que **sigue vigente**:

@@ -1,7 +1,31 @@
 # Fase 7 — Metodología Experimental: Entrenamiento, Hipótesis y Comparación
 
-**Versión del plan:** 0.14.0 · **Última edición:** 2026-08-27
+**Versión del plan:** 0.43.0 · **Última edición:** 2026-11-14
 **Corresponde a:** `PlanTrabajo.txt` punto 7 (y formaliza los 3 ejes de comparación anunciados en el punto 3) · **Grounding adicional:** `docs/TESIS.md` OE 1.2.3
+
+> ## ⚠️ Base metodológica: leer primero *(reescrito 2026-10-24)*
+>
+> **`artefactos-fase7/diseno-experimental-comparacion-modelos-2026-09-26.md` — VIGENTE.**
+> Fija el diseño tras la decisión del usuario del 2026-09-26: **los 4 modelos se comparan sobre una
+> misma arquitectura y una misma configuración** —la configuración es el *bloque*, el modelo es el
+> *tratamiento*— y **nunca** el mismo modelo entre arquitecturas distintas. El vector de complejidad
+> pasa a ser variable **descriptiva** y, si se refina, **paramétrica dentro de una misma familia de
+> arquitectura**. Trae el protocolo de `[Demsar-2006]`, la advertencia de pseudo-replicación, tres
+> alternativas de niveles del factor complejidad, el costo de captura y 17 preguntas abiertas.
+>
+> **`artefactos-fase7/marco-comparativo-arquitecturas-2026-09-26.md` — ALCANCE REDUCIDO.**
+> Planteó el problema de comparar *entre* arquitecturas y la decisión de arriba lo disuelve en su
+> mayor parte. **Sigue vigente** su inventario de los diez parámetros del manifiesto que quedan fuera
+> del vector de complejidad: ya no como amenaza entre arquitecturas, sino como **lo que debe
+> mantenerse idéntico entre niveles** del factor complejidad. Dos de ellos siguen siendo confusores
+> que hay que fijar: `politica_dependencia` —decide en qué columna aparece un fallo— y la distancia al
+> codo, que amplifica todo fallo inyectado y pega directo en el eje «tiempo de detección».
+>
+> **Dos avisos de aquella versión que ya no aplican** *(corregidos 2026-10-24)*:
+> el banco **no está congelado** —se descongeló al cerrar la base comparativa y desde entonces se
+> desplegaron `arq-c` y `arq-d`, se añadió el actuador y se generaron las 68 campañas— y el diseño ya
+> **no tiene dos arquitecturas sino cuatro**, con lo que la objeción «con dos puntos no se distingue
+> una tendencia de una diferencia» queda cubierta. Texto original: `historico/fase7-notas-de-cabecera-2026-09-26.md`.
 
 ## Objetivo
 
@@ -18,7 +42,15 @@ Esta fase no tiene diagnóstico de "código actual" porque no hay modelos entren
 - 12 GB VRAM es suficiente para USAD/OmniAnomaly/GDN con tamaños de ventana y batch moderados (los 3 son modelos comparativamente ligeros en la literatura original), pero **TranAD con meta-entrenamiento MAML es el más exigente de memoria** (mantiene gradientes de segundo orden/copias de parámetros por tarea) — puede requerir reducir el tamaño de meta-batch, usar first-order MAML (FOMAML) como aproximación, o gradient accumulation. Esto debe decidirse explícitamente y documentarse como desviación del paper original si aplica, no descubrirse a mitad de entrenamiento.
 - No se requiere ajustar el diseño experimental a CPU-only (la rama de contingencia de v0.1.0 queda descartada).
 
-> **Verificación pendiente (v0.5.0, 2026-08-21):** la GPU **aún no está conectada a este host** — `nvidia-smi` no existe y ninguna de las estimaciones de tiempo/VRAM de arriba ha podido validarse empíricamente. Se mantienen como **supuesto declarado**, no como hecho verificado. La instrumentación de Fase 2 §2.0 (`tools/banco-metrics/`) ya incluye el bloque de medición de GPU (utilización, VRAM, temperatura) y empieza a reportar automáticamente en cuanto el driver esté presente; el primer `snapshot` con la GPU conectada es el que cierra esta verificación. Nota adicional de contexto: el host tiene 8 vCPU / 15 GiB y hoy corre con swap permanente al ~50% solo con el banco v1 — el entrenamiento y la captura de datos **no** deberían planearse como actividades simultáneas sobre esta máquina.
+> ✅ **Verificación cerrada el 2026-10-04 (D-K), revalidada el 2026-10-24.** `nvidia-smi` responde:
+> **NVIDIA GeForce RTX 3060, 12 288 MiB, driver 595.99.02**, con **1 MiB en uso, 0 % de utilización**
+> y 44 °C. Las estimaciones de VRAM de arriba dejan de ser supuesto declarado y pasan a poder
+> validarse empíricamente. *(Este aviso llevaba 20 días diciendo que la GPU no estaba conectada:
+> deuda documental, no técnica.)*
+> Lo que **sigue en pie** es la advertencia de concurrencia, y no por la GPU sino por el host:
+> 8 núcleos y 16,3 GiB con el banco encima (8,1 GiB en uso, `buff/cache` 8,2 GiB; el *swap*, eso sí,
+> ya no está al 50 % sino en 24 KiB). **Entrenar y capturar no deben planearse como actividades
+> simultáneas**, y es lo que §3.5 y T-708 tienen que resolver.
 
 ## Marco conceptual aplicable
 
@@ -48,7 +80,7 @@ Cada hipótesis se formula de forma que sea **falsable con los datos que este ba
 ## 3. Los 3 ejes de comparación (formalización de `PlanTrabajo.txt` punto 3)
 
 ### 3.1 Complejidad de arquitectura
-Variable independiente: la arquitectura piloto (A/B/C, Fase 3), caracterizada por su vector de complejidad (`topology-metrics.json`, Fase 3 §3.1). Métrica dependiente: desempeño de detección (§4) por modelo, graficado contra cada componente del vector de complejidad (no solo un índice compuesto — ver advertencia de Fase 3 sobre no reducir prematuramente a un escalar).
+Variable independiente: la arquitectura piloto (**A/B/C/D**, Fase 3 — son cuatro desde el 2026-09-26, D-D), caracterizada por su vector de complejidad (`topology-metrics.json`, Fase 3 §3.1). Métrica dependiente: desempeño de detección (§4) por modelo, graficado contra cada componente del vector de complejidad (no solo un índice compuesto — ver advertencia de Fase 3 sobre no reducir prematuramente a un escalar).
 
 ### 3.2 Ventana de tiempo de los datos
 Variable independiente: tamaño de ventana de entrada (parametrizado en Fase 5, ej. 30s/1min/5min/15min de agregación, y longitud de secuencia en pasos). Métrica dependiente: desempeño de detección y tiempo de detección (§3.3), por modelo, graficado contra tamaño de ventana — permite responder si un modelo necesita contexto más largo que otro para el mismo tipo de fallo (relevante en particular para comparar USAD vs. OmniAnomaly, ver hipótesis §1).
@@ -80,6 +112,11 @@ Métrica dependiente: desempeño de detección (§4) y tiempo de detección (§3
 **Hipótesis cruzada con §1 (a validar durante ejecución, no asumida):** los modelos con componente estructural explícito (GDN, que recibe el grafo) u autocorrelación explícita (OmniAnomaly, GRU estocástico) podrían necesitar menos volumen histórico que USAD/TranAD para alcanzar el mismo desempeño, porque parte de la información ya viene inyectada como sesgo estructural del modelo en vez de aprendida solo de los datos — esta es una hipótesis adicional de esta versión del plan, no una de las 4 originales de §1, y debe reportarse con el mismo rigor (confirmada/refutada/no evaluable).
 
 ## 3.5 Restricción de RAM del host — problema abierto trasladado a esta fase *(nuevo v0.8.1)*
+
+> ⚠️ **Premisa retirada (E-15).** Esta sección razona sobre `INFRA_POR_ZONA` con Spark y DataNode, que **no existen
+> desde el 2026-08-26**. Medido el 2026-09-15 con **dos** arquitecturas: nodo al 63 % de RAM y 10 % de CPU, y el
+> usuario decidió 4 arquitecturas simultáneas (D-D). La restricción probablemente se disolvió: **recalcular con
+> `capacidad.py` antes de usar cualquier cifra o amenaza de validez de esta sección.**
 
 **Anotado por instrucción explícita del usuario (2026-08-23):** *"El problema actual es la escasez de RAM; deja anotado el problema para la fase 7 de diseño de metodología experimental, en ese punto evaluaremos otras opciones."*
 

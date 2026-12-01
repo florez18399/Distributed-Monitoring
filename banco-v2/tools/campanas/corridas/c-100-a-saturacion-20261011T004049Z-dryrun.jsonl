@@ -1,0 +1,2 @@
+{"t": "2026-10-11 00:40:49.805", "tipo": "kubectl", "cmd": "-n banco-base exec -i deploy/clickhouse -- clickhouse-client --query \nCREATE TABLE IF NOT EXISTS banco.campanas\n(\n  campana       String,\n  evento        String,\n  repeticion    UInt16,\n  zona          LowCardinality(String),\n  objetivo_tipo LowCardinality(String),\n  objetivo      String,\n  mecanism"}
+{"t": "2026-10-11 00:40:49.805", "tipo": "kubectl", "cmd": "-n banco-base exec -i deploy/clickhouse -- clickhouse-client --query INSERT INTO banco.campanas FORMAT JSONEachRow"}

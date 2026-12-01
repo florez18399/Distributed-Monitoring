@@ -1,0 +1,44 @@
+{
+  "campana": "c-105-b-presion-memoria",
+  "descripcion": "Mecanismo E. Inyectable en CUALQUIER nodo: es lo que permite dejar `con-estado` fuera del piso minimo — objetivo por rol `hoja` = `ledger-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "ledger-api"
+      },
+      "mecanismo": "presion-memoria",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "presion-memoria",
+      "objetivo": {
+        "nodo": "ledger-api"
+      },
+      "mecanismo": "presion-memoria",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 300,
+        "meseta_s": 900,
+        "bajada_s": 300
+      },
+      "etiqueta": "degradacion",
+      "notas": "Mecanismo E. Inyectable en CUALQUIER nodo: es lo que permite dejar `con-estado` fuera del piso minimo",
+      "parametros": {
+        "memoria.residente_mb": {
+          "a": 32
+        }
+      }
+    }
+  ]
+}

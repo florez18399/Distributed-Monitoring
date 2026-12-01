@@ -1,0 +1,421 @@
+{
+  "id": "d",
+  "nombre": "DAG profundo con acoplamiento por estado compartido",
+  "descripcion": [
+    "Fase 3, arquitectura D. La mas compleja: profundidad 5 y ACOPLAMIENTO",
+    "INVISIBLE AL GRAFO DE LLAMADAS.",
+    "",
+    "  edge-d -1,0--> session-d ---------------0,3-\\",
+    "         -0,95-> catalog-d -0,7-> inventory-d -0,5-+-> ledger-d -0,7-> audit-d -0,4-> archive-d",
+    "         -0,6--> order-d   -1,0-> payment-d  -0,85-/",
+    "         session-d <-> estado-d <-> inventory-d <-> payment-d",
+    "",
+    "EJE CUALITATIVO (2026-10-05). `session-d`, `inventory-d` y `payment-d`",
+    "comparten `estado-d` y NUNCA se llaman entre si. Una anomalia en uno degrada a",
+    "los otros por una dependencia que NO APARECE en el grafo de llamadas que GDN",
+    "recibe. Es la arquitectura que deberia PERJUDICAR a GDN — y por eso la",
+    "hipotesis 'la estructura aporta' queda falsable en los DOS sentidos: C deberia",
+    "favorecerlo y D castigarlo. Sin este par, un resultado plano no distingue",
+    "'el grafo no sirve' de 'estas topologias no lo necesitaban'.",
+    "",
+    "CUELLO: `payment-d` (carga 5,0 contra techo 120m). Mismo criterio que en C.",
+    "",
+    "PLAZOS DERIVADOS igual que en C.",
+    "",
+    "T-228 / D-2.7 (2026-11-10): LA UNIDAD DE COMPUTO. `UNIDAD_TRABAJO_MS` pasa de",
+    "15 a 10 ms y los `carga.media`/`carga.sigma` de este fichero se multiplicaron",
+    "por 1,5 en el mismo cambio: el trabajo absoluto por peticion NO se mueve, solo",
+    "cambia la unidad en que se declara. Desde ahora 1 unidad = 10 ms de CPU dentro",
+    "del periodo CFS de 100 ms = 100 miliCPU, luego",
+    "  limite(unidades por periodo) = umbral.cpu / 100",
+    "  funcion de servicio(unidades) = carga.media",
+    "y las dos magnitudes son comparables sin convertir. Verificado en vivo contra",
+    "el cgroup: `/sys/fs/cgroup/cpu.max` da `20000 100000` en un nodo de 200m, o sea",
+    "cuota 20 ms y periodo 100 ms exactos. ATENCION A LA REPLICA: la unidad es la de",
+    "este kernel; otro `--cpu-cfs-quota-period` obliga a reescalar `carga.media` y",
+    "`umbral.cpu` a la vez. Los numeros en unidades que aparecen MAS ARRIBA en esta",
+    "descripcion son historicos y estan en la unidad de 15 ms.",
+    "",
+    "T-227 / E-44 / E-58 (2026-11-10): RESERVA DE CPU POR PAPEL, Y CABE EN LA CUOTA.",
+    "Hasta hoy solo `a` y `b` declaraban `umbral.cpu_requests` (50-140m) y los 17",
+    "nodos de `c` y `d` caian a un valor plano de 60m del chart. La reserva es la",
+    "unica dimension donde el aislamiento entre bloques es real (D-I), asi que no",
+    "estaba dimensionada igual en los cuatro. Ahora la regla es la MISMA en las",
+    "cuatro y depende solo del PAPEL declarado del nodo (R-5):",
+    "  entrada 80m · intermedio 70m · hoja 50m · pesado (techo > 200m) 110m",
+    "",
+    "POR QUE ESOS NUMEROS Y NO LOS DE `a`/`b`. El chart impone una ResourceQuota de",
+    "`requests.cpu` de 1200m POR ARQUITECTURA, y la reparten 4 nodos en `a`/`b` y 8",
+    "o 9 en `c`/`d` — mas dos sidecars de 20m por nodo, pasarela, broker y cache. Un",
+    "primer intento con los valores de `a`/`b` (675m y 725m de nucleo) dejo `arq-d` a",
+    "110m del techo, y como un despliegue rodante necesita un pod EXTRA (150m), dos",
+    "deployments se quedaron con `FailedCreate: exceeded quota` y siguieron con los",
+    "pods viejos: siete nodos con la reserva nueva y dos con la vieja, dentro de la",
+    "misma arquitectura. Ver E-58. Con la regla de arriba: nucleo 310/310/590/660m y",
+    "margen de 175m en el caso mas apretado (`arq-d`), por encima de los 150m que",
+    "pide el pod mas grande.",
+    "",
+    "MEDIDO el mismo dia (E-55): el consumo REAL de los contenedores `core` es de",
+    "0,6 a 12,8 miliCPU por nodo, 122m los 25 juntos. Las reservas siguen siendo",
+    "5-10x ese consumo y no se bajan mas: `requests` fija el `cpu.weight` del cgroup,",
+    "o sea el peso relativo frente a ClickHouse, Grafana y los coinquilinos cuando el",
+    "host aprieta, que es justo lo que pasa en una campana de saturacion.",
+    "",
+    "T-225 / T-214a (2026-12-01): PLAZOS POR CUANTIL (D-2.10 eje B = S1, RTA del usuario).",
+    "deadline_ms(n) = cuantil (1 - p) del tiempo de n medido en el pico (10 ms, 5 dias",
+    "simulados tras el reinicio del 2026-11-30) + 1 ms, con N10 como piso: deadline(u) >=",
+    "deadline(v) + 20 ms; timeout_ms(u->v) = deadline(v) + 10 ms. p = 0.367 % en esta",
+    "arquitectura (A1: e2e al pico 1,25 %%). Carga, cuota y en_vuelo SIN TOCAR. Los plazos de",
+    "antes (heredados de Fase 3, sin base empirica) estan en artefactos-fase2/plazos-s1-2026-12-01.md.",
+    "Nodos protegidos por N10 (no fallan solos, aceptado 2026-12-01): session-d."
+  ],
+  "gateway": {
+    "nombre": "api-gateway",
+    "puerto": 80
+  },
+  "nodes": [
+    {
+      "name": "edge-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 1.65,
+        "sigma": 0.4125
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 26,
+        "deadline_ms": 695,
+        "cpu_requests": "80m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 400,
+        "resp_bytes_sigma": 80
+      },
+      "politica_dependencia": "parcial",
+      "fanout": "paralelo"
+    },
+    {
+      "name": "session-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.9,
+        "sigma": 0.225
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 34,
+        "deadline_ms": 185,
+        "cpu_requests": "70m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 240,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "catalog-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 1.95,
+        "sigma": 0.4875
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 22,
+        "deadline_ms": 269,
+        "cpu_requests": "70m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 420,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "order-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 2.25,
+        "sigma": 0.5625
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 20,
+        "deadline_ms": 655,
+        "cpu_requests": "70m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 380,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "inventory-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 1.5,
+        "sigma": 0.375
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 26,
+        "deadline_ms": 206,
+        "cpu_requests": "70m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 360,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "payment-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 7.5,
+        "sigma": 1.875
+      },
+      "umbral": {
+        "cpu": "400m",
+        "en_vuelo": 6,
+        "deadline_ms": 521,
+        "cpu_requests": "110m"
+      },
+      "memoria": {
+        "residente_mb": 16,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 300,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "ledger-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 1.2,
+        "sigma": 0.3
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 30,
+        "deadline_ms": 165,
+        "cpu_requests": "70m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 240,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "audit-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.75,
+        "sigma": 0.1875
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 36,
+        "deadline_ms": 66,
+        "cpu_requests": "70m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 220,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "archive-d",
+      "kind": "stateless-service",
+      "carga": {
+        "media": 0.45,
+        "sigma": 0.1125
+      },
+      "umbral": {
+        "cpu": "200m",
+        "en_vuelo": 42,
+        "deadline_ms": 10,
+        "cpu_requests": "50m"
+      },
+      "memoria": {
+        "residente_mb": 8,
+        "toque_kb_media": 64,
+        "toque_kb_sigma": 16.0
+      },
+      "red": {
+        "resp_bytes_media": 180,
+        "resp_bytes_sigma": 80
+      }
+    },
+    {
+      "name": "estado-d",
+      "kind": "cache",
+      "maxmemory": "24mb"
+    }
+  ],
+  "edges": [
+    {
+      "from": "edge-d",
+      "to": "session-d",
+      "kind": "sync-http",
+      "path": "/session-d/validate",
+      "probability": 1.0,
+      "timeout_ms": 195
+    },
+    {
+      "from": "edge-d",
+      "to": "catalog-d",
+      "kind": "sync-http",
+      "path": "/catalog-d/products",
+      "probability": 0.95,
+      "timeout_ms": 279
+    },
+    {
+      "from": "edge-d",
+      "to": "order-d",
+      "kind": "sync-http",
+      "path": "/order-d/checkout",
+      "probability": 0.6,
+      "timeout_ms": 665
+    },
+    {
+      "from": "catalog-d",
+      "to": "inventory-d",
+      "kind": "sync-http",
+      "path": "/inventory-d/products",
+      "probability": 0.7,
+      "timeout_ms": 216
+    },
+    {
+      "from": "order-d",
+      "to": "payment-d",
+      "kind": "sync-http",
+      "path": "/payment-d/checkout",
+      "probability": 1.0,
+      "timeout_ms": 531
+    },
+    {
+      "from": "session-d",
+      "to": "ledger-d",
+      "kind": "sync-http",
+      "path": "/ledger-d/checkout",
+      "probability": 0.3,
+      "timeout_ms": 175
+    },
+    {
+      "from": "inventory-d",
+      "to": "ledger-d",
+      "kind": "sync-http",
+      "path": "/ledger-d/checkout",
+      "probability": 0.5,
+      "timeout_ms": 175
+    },
+    {
+      "from": "payment-d",
+      "to": "ledger-d",
+      "kind": "sync-http",
+      "path": "/ledger-d/checkout",
+      "probability": 0.85,
+      "timeout_ms": 175
+    },
+    {
+      "from": "ledger-d",
+      "to": "audit-d",
+      "kind": "sync-http",
+      "path": "/audit-d/validate",
+      "probability": 0.7,
+      "timeout_ms": 76
+    },
+    {
+      "from": "audit-d",
+      "to": "archive-d",
+      "kind": "sync-http",
+      "path": "/archive-d/validate",
+      "probability": 0.4,
+      "timeout_ms": 20
+    },
+    {
+      "from": "session-d",
+      "to": "estado-d",
+      "kind": "shared-state",
+      "key": "sesion",
+      "ops": [
+        "incr",
+        "get"
+      ]
+    },
+    {
+      "from": "inventory-d",
+      "to": "estado-d",
+      "kind": "shared-state",
+      "key": "sesion",
+      "ops": [
+        "get"
+      ]
+    },
+    {
+      "from": "payment-d",
+      "to": "estado-d",
+      "kind": "shared-state",
+      "key": "sesion",
+      "ops": [
+        "incr",
+        "get"
+      ]
+    }
+  ],
+  "trafico": {
+    "BROWSING": {
+      "nodo": "edge-d",
+      "path": "/products"
+    },
+    "SELECTING": {
+      "nodo": "edge-d",
+      "path": "/products"
+    },
+    "CHECKOUT": {
+      "nodo": "edge-d",
+      "path": "/checkout"
+    },
+    "VALIDATING": {
+      "nodo": "edge-d",
+      "path": "/validate"
+    }
+  }
+}

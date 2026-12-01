@@ -1,6 +1,6 @@
 # Fase 8 — Interfaz de Control y Visualización de Arquitecturas
 
-**Versión del plan:** 0.8.0 · **Última edición:** 2026-08-23
+**Versión del plan:** 0.32.0 · **Última edición:** 2026-10-24
 **Origen:** solicitud explícita del usuario (2026-08-23, `apuntes.txt` punto 5)
 
 ## Objetivo
@@ -57,7 +57,7 @@ Solo sobre lo que el banco ya sabe parametrizar; la interfaz **no inventa mecani
 | id | actividad | estado | checkpoint de aceptación |
 |---|---|---|---|
 | T-801 | Decidir D-8.1, D-8.2 y D-8.3 | ⬜ | Decisiones registradas con justificación |
-| T-802 | Definir el contrato de lectura: de dónde sale el estado (API de Kubernetes, `topology-metrics.json`, Trino, `banco-metrics`) | ⬜ | Documento de fuentes por dato mostrado |
+| T-802 | Definir el contrato de lectura: de dónde sale el estado (API de Kubernetes, `topology-metrics.json`, ClickHouse, `banco-metrics`) | ⬜ | Documento de fuentes por dato mostrado |
 | T-803 | Implementar 8.1 — vista de topología + vector de complejidad | ⬜ | Renderiza correctamente las Arquitecturas A, B y C con sus diferencias visibles |
 | T-804 | Implementar la vista de ocupación de presupuesto sobre `capacidad.py` | ⬜ | Coincide con la salida de la herramienta en línea de comandos |
 | T-805 | Implementar 8.3 — registro de intervenciones | ⬜ | **Precede a 8.2**: no se habilita ninguna escritura sin registro |

@@ -29,8 +29,17 @@ ingesta:
     # 2026-08-26 por T-CD4: no hacia ninguna operacion con estado.
     enabled: true
   consumerTest:
-    # Un solo consumer-test en todo el banco (recorte D aprobado 2026-08-23).
-    enabled: true
+    # Desactivado en las CUATRO arquitecturas (2026-10-11). El recorte D de
+    # 2026-08-23 pedia "uno solo en todo el banco", pero `desplegar.sh` lo
+    # activaba en la primera arquitectura DE CADA INVOCACION, asi que al
+    # desplegar c y d por separado quedo encendido en a y en d y apagado en
+    # b y c: las cuatro zonas dejaron de ser comparables. Ademas corre
+    # `kafka-console-consumer --from-beginning`, acumula el topic entero y
+    # muere por OOM cada pocas horas (31 reinicios en arq-a en 5d18h), lo que
+    # mete un evento periodico de presion de memoria en el envolvente de la
+    # zona. Para reactivarlo hace falta antes acotar el consumo (--max-messages
+    # o un offset reciente) y encenderlo en las cuatro a la vez.
+    enabled: false
 
 # Piso global al que se conecta esta arquitectura.
 base:
@@ -39,7 +48,8 @@ base:
   clickhouse: clickhouse.banco-base.svc.cluster.local
 
 imagenes:
-  app:       { repo: generic-app,      tag: "2.0" }
+  # 2.1 (2026-09-15): actuador de campanas T-216 en 127.0.0.1:8082.
+  app:       { repo: generic-app,      tag: "2.2" }
   envoy:     { repo: envoyproxy/envoy, tag: "v1.35.3" }
   fluentbit: { repo: fluent/fluent-bit, tag: "2.2" }
   nginx:     { repo: nginx,            tag: "1.31.4-alpine" }
@@ -55,30 +65,60 @@ imagenes:
 # inyectada"— era correcta cuando la latencia era ruido. Ahora la latencia es la
 # senal y la cuota CFS es el instrumento: sin techo de CPU no hay contencion que
 # emerja, porque un pod con 8 nucleos libres nunca encola.
+# `requests` DERIVADOS DE LO MEDIDO (2026-10-05), no nominales. Antes todos
+# declaraban reqCpu 10m mientras el consumo real de los nodos iba de 42m a 106m
+# —subdeclarado entre 4x y 10x—. Kubernetes reparte la CPU bajo contencion por
+# `requests`, asi que con 10m el planificador trataba al cuello como una carga
+# despreciable: es el defecto de aislamiento que µBench [Detti-2023-uBench] hace
+# evidente al declarar cpu-requests por microservicio.
+#
+# `ephemeral-storage` SE DECLARA POR PRIMERA VEZ. Sin el, el disco no esta
+# aislado en absoluto: cualquier pod puede llenar el nodo y arrastrar a los
+# demas, y ninguna campana de I-O seria atribuible.
 recursos:
-  app:       { reqMem: 64Mi,  limMem: 96Mi,   reqCpu: 10m, limCpu: 200m }
-  envoy:     { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
-  fluentbit: { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
-  gateway:   { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
-  kafka:     { reqMem: 656Mi, limMem: 896Mi,  reqCpu: 20m }
-  consumer:  { reqMem: 128Mi, limMem: 160Mi,  reqCpu: 10m }
+  app:       { reqMem: 80Mi,  limMem: 128Mi,  reqCpu: 60m, limCpu: 200m, reqEph: 256Mi, limEph: 1Gi }
+  envoy:     { reqMem: 40Mi,  limMem: 64Mi,   reqCpu: 20m,               reqEph: 128Mi, limEph: 512Mi , limCpu: 150m }
+  fluentbit: { reqMem: 40Mi,  limMem: 64Mi,   reqCpu: 20m,               reqEph: 256Mi, limEph: 1Gi , limCpu: 80m }
+  gateway:   { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 15m,               reqEph: 64Mi,  limEph: 256Mi , limCpu: 200m }
+  kafka:     { reqMem: 656Mi, limMem: 896Mi,  reqCpu: 20m, limCpu: 600m }
+  consumer:  { reqMem: 128Mi, limMem: 160Mi,  reqCpu: 10m, limCpu: 150m }
   # Nodo `cache` (arquitectura B). PROYECTADO, no medido: se toma de
   # `global-redis`, cuyo uso real con la misma configuracion es de 14 Mi.
   # Se sustituye por la medida real en T-027.
-  cache:     { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m }
+  cache:     { reqMem: 32Mi,  limMem: 64Mi,   reqCpu: 10m, limCpu: 150m }
 
 # --- D-2.3: defectos del motor de comportamiento ---
 # Sustituyen a SCENARIO/ERROR_RATE/LATENCY_*. `unidadMs` es la constante del
 # banco que da unidad absoluta al peso adimensional que declara cada nodo:
 # carga.media = 1.0 significa una unidad = unidadMs milisegundos de CPU.
 #
+# D-2.7 / T-228 (2026-11-10). `unidadMs` pasa de 15 a 10, y con eso la UNIDAD DE
+# COMPUTO del banco queda definida contra el periodo CFS del kernel:
+#
+#     1 unidad = 10 ms de CPU dentro del periodo de 100 ms = 100 miliCPU
+#     limite(unidades por periodo) = umbral.cpu / 100
+#     funcion de servicio(unidades) = carga.media
+#
+# Las dos magnitudes quedan en LA MISMA unidad, que es lo que D-2.7 pedia: un
+# nodo a 500m tiene 5 unidades por periodo y si su funcion de servicio son 2,
+# caben 2,5 peticiones por periodo antes de que algo se encole.
+#
+# El cambio es NEUTRO en trabajo absoluto: los 25 `carga.media` (y sus `sigma`)
+# se multiplicaron por 1,5 en el mismo commit, asi que media x unidadMs no se
+# mueve. Se hizo AHORA a proposito: T-225 reescribe esos 25 valores de todos
+# modos, y hacerlo despues invalidaria una calibracion ya aplicada.
+#
+# ATENCION A LA REPLICA: la unidad es la de ESTE kernel. Un cluster con otro
+# `--cpu-cfs-quota-period` tiene que reescalar `carga.media` y `umbral.cpu` a la
+# vez (instruccion de replica, `16-manual-de-formulas.md §4`).
+#
 # Punto de operacion: con limCpu 200m un pod dispone de 200 ms de CPU por
-# segundo; a 15 ms por peticion satura en ~13 req/s. El trafico nominal actual
-# ronda 1-3 req/s por servicio, asi que en el valle del ciclo diario el pod esta
-# ocioso y en el pico se acerca al codo. `maxEnVuelo` se CALIBRA contra eso
-# (paso 6 del orden acordado), no se calcula.
+# segundo —2 unidades por periodo— y el trafico nominal ronda 1-3 req/s por
+# servicio, asi que en el valle del ciclo diario el pod esta ocioso y en el pico
+# se acerca al codo. `maxEnVuelo` ya NO se calibra contra eso: con D-2.7 es un
+# RAIL de seguridad, no la perilla (ver 03-fase2 §2.7, D-2.7).
 motor:
-  unidadMs:       "15"
+  unidadMs:       "10"
   cargaMedia:     "1.0"
   cargaSigma:     "0.25"
   maxEnVuelo:     "32"
@@ -89,3 +129,38 @@ motor:
   toqueKbSigma:   "16"
   respBytesMedia: "420"
   respBytesSigma: "90"
+
+# --- E-32 / D-I / T-019: aislamiento entre arquitecturas (2026-09-15) ---
+# D-I (RTA del usuario): "cada arquitectura debe ser completamente aislada, lo
+# unico que comparten es la BD de trazas". Medido el 2026-09-15: sin ninguna
+# NetworkPolicy, un pod de arq-a obtenia respuesta de pricing-api en arq-b.
+#
+# La cuota NO limita `limits.cpu` A PROPOSITO: Envoy, Fluent Bit, Kafka y nginx
+# omiten ese limite porque un techo de CPU corto produce una quema sostenida
+# indistinguible de un fallo inyectado (T-031). El aislamiento de CPU lo da el
+# `limits.cpu` que SI declara el core de cada nodo; la cuota acota memoria, que
+# es el recurso escaso del host, y el numero de pods.
+#
+# Holgura: medido con A y B, requests.memory 1 232–1 328 Mi y limits.memory
+# 1 680–1 776 Mi. La cuota deja ~45 % de margen para que un rollout (que crea el
+# pod nuevo ANTES de borrar el viejo) no se bloquee contra su propio techo.
+aislamiento:
+  enabled: true
+  # Nodo del cluster: las sondas del kubelet salen de estas direcciones.
+  nodoCidrs: ["10.42.0.1/32", "192.168.40.100/32"]
+  cuota:
+    pods: "24"
+    # Recalculada 2026-10-05: los requests por pod pasaron de 10m nominales a
+    # 60m derivados del consumo medido, asi que la cuota del namespace tenia que
+    # subir o el despliegue seria rechazado.
+    requestsCpu: "1200m"
+    requestsMemory: "2560Mi"
+    # 4 Gi, no 3: arq-d tiene 12 pods (9 servicios + cache + gateway + broker) y
+    # la suma de sus limites de memoria es 3088Mi. Con 3072Mi el ultimo pod
+    # (`audit-d`) era rechazado por la cuota y el release quedaba a medias.
+    limitsMemory: "4Gi"
+    # El quota de limits.cpu acota la SUMA de limites DECLARADOS, no el consumo
+    # instantaneo: con ~11 pods y sidecars, arq-d suma ~5000m. El techo real
+    # contra la contencion es el `limits.cpu` POR CONTENEDOR, que desde hoy
+    # llevan todos; este quota es una cota gruesa del namespace.
+    limitsCpu: "6000m"

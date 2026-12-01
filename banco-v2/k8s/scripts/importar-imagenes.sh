@@ -45,8 +45,8 @@ IMAGENES=(
     "redis:7.4.11-alpine"
     "nginx:1.31.4-alpine"
     "apache/kafka:4.3.1"
-    "mock-traffic-generator:2.0"
-    "generic-app:2.0"
+    "mock-traffic-generator:2.1"
+    "generic-app:2.2"
     "envoyproxy/envoy:v1.35.3"
     "fluent/fluent-bit:2.2"
 )

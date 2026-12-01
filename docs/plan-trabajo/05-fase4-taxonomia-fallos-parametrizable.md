@@ -1,6 +1,6 @@
 # Fase 4 — Complejización de Escenarios: Taxonomía de Fallos Parametrizable por Recurso
 
-**Versión del plan:** 0.14.0 · **Última edición:** 2026-08-21
+**Versión del plan:** 0.34.0 · **Última edición:** 2026-10-25
 **Corresponde a:** `PlanTrabajo.txt` punto 4
 
 ## 0. Nota de alcance y relación con Fase 2
@@ -10,6 +10,11 @@ Esta fase y la Fase 2 (`03-fase2-integracion-comportamientos-dinamicos.md`) son 
 **Requisito explícito del usuario, no negociable en el diseño:** *"las fallas no sean simuladas a nivel de un único componente, sino que se generen a partir de comportamientos parametrizables de CPU, memoria, I/O y red"*. Esto descarta como solución final el patrón actual (`setTimeout` + `Math.random()` dentro de `generic-app`) como mecanismo permanente — puede seguir existiendo como *fallback* barato para desarrollo, pero el mecanismo de referencia para generar ground truth debe tocar recursos reales.
 
 ## Diagnóstico actual (confirmado en código)
+
+> ⚠️ **Obsoleto — describe el banco v1 (2026-08-15). Las cuatro afirmaciones son falsas hoy** (E-13): hay
+> contención real de CPU con `limits.cpu`, *shedding*, timeouts, propagación y degradación con 200. Lo que
+> sigue siendo cierto: **no hay ninguna campaña inyectada** (0 objetos de Chaos Mesh) y `callDownstream()` no
+> reintenta. Mecanismos vigentes: `ESTADO-ACTUAL.md §1` y `BITÁCORA §19.5`.
 
 De `zona-deploy/server-mesh/apps/generic-app/index.js`:
 - Todo fallo hoy es **sintético a nivel de aplicación**: un `setTimeout` que retrasa la respuesta y un `Math.random()` que decide `res.status(500)`.
@@ -33,7 +38,7 @@ Se proponen tres capas de mecanismo, no mutuamente excluyentes — la tabla §3 
 
 ### D-4.1 — Herramienta de inyección para L1/L2
 - Fecha: 2026-08-21
-- Contexto: L1/L2 pueden implementarse con herramientas de terceros o con control propio (`docker update`/`stress-ng` invocado a mano); la respuesta a la pregunta abierta #1 (`README.md §6`) fue: *"El enfoque híbrido está bien"*.
+- Contexto: L1/L2 pueden implementarse con herramientas de terceros o con control propio (`docker update`/`stress-ng` invocado a mano); la respuesta a la pregunta abierta #1 (`historico/README-plan-v0.11-diagnostico-y-rondas-de-decision.md §6`) fue: *"El enfoque híbrido está bien"*.
 - Decisión: usar **Chaos Mesh** (`[Chaos-Mesh-CNCF]`) como mecanismo de terceros para L1 (`NetworkChaos`: delay/loss/partition/corrupt) y L2 (`StressChaos`: CPU/memoria, `IOChaos`: I-O), aprovechando que la Fase 3 ya migra el banco a Kubernetes (§3.0 de `04-fase3...`), donde Chaos Mesh es nativo (CRDs, sin privilegios manuales de contenedor). L3 se mantiene como código propio (no hay alternativa de terceros razonable para lógica de estado de aplicación).
 - Alternativas consideradas: (a) todo custom (`tc/netem`+`stress-ng` invocados manualmente) — descartada, requiere gestionar privilegios de contenedor (`NET_ADMIN`/`SYS_ADMIN`) a mano en cada nodo; (b) Pumba — descartada, no tiene integración nativa con Kubernetes ni CRDs declarativos, es un binario orientado a Docker standalone.
 - Consecuencias: el filtro nativo `envoy.filters.http.fault` pasa a ser complementario/opcional (Chaos Mesh cubre su función a nivel de red vía `NetworkChaos` con más control de distribución de delay); la dependencia de Fase 4 sobre Fase 3 §3.0 se vuelve más estricta (Chaos Mesh requiere el clúster Kubernetes operativo antes de poder implementar ningún fallo L1/L2).
@@ -77,43 +82,314 @@ Se proponen tres capas de mecanismo, no mutuamente excluyentes — la tabla §3 
 | Frequency / phase shift | `[Wang-2025-Shapelet]`, `[TSAD-Foundations-2025]` | L3 (coordinado con Fase 2 §2.3) | Temporal | Romper la periodicidad de la curva horaria de `TemporalEngine` en una ventana declarada (adelantar/atrasar la fase del ciclo diario, o cambiar su período) |
 | Configuration drift | `[Huang-2017]` (caso Office 365), `[ARMO-2026]` | L3 | Aplicación | Cambio de un parámetro de configuración (ej. `LATENCY_VARIANCE`, una probabilidad de `downstream_calls`) en `t0` sin generar ningún log de error — la firma estadística del servicio cambia silenciosamente, sin que ningún fallo "visible" se dispare |
 
+---
+
+## 4. Catálogo inicial de fallos — **19, cerrado el 2026-10-04**
+
+**Decisión del usuario 2026-10-04.** El catálogo inicial son estos 19 y **los mismos en las cuatro
+arquitecturas** (P-15). Regla que no se negocia: **ningún fallo se declara en el manifiesto.** Las
+tres vías son el motor D-2.3, un CRD de Chaos Mesh, o el actuador T-216 en caliente.
+
+### 4.1 Grupo A — ya conseguidos (6)
+
+El motor los produce hoy; no hay que implementar nada, solo etiquetarlos como campaña.
+
+| # | fallo | capa | cómo se produce | firma en la traza |
+|--:|---|---|---|---|
+| 1 | Resource contention (*knee*) | L2 | carga real contra `umbral.cpu` y `en_vuelo` | `causa_error='shed'` |
+| 2 | Cascading propagation | L3 | mecanismo D, causal | `causa_error='dependencia'` |
+| 3 | Gray failure (variante propia) | L3 | política `parcial`: 200 con cuerpo de 30 B | `tasa_degradado`, `resp_bytes_cv` |
+| 4 | Timing fault / deadline propio | L1/L3 | `deadline_ms` excedido | `causa_error='deadline'` |
+| 5 | Omission vista desde el llamado | L1 | timeout de arista: el llamador aborta | `status 0`, `flags_envoy='DC'` |
+| 6 | Malformed requests | L1 | generador, 4 rutas fijas | `tasa_4xx` |
+
+### 4.2 Grupo B — Chaos Mesh (9) · **lista de comprobación dirigida**
+
+Chaos Mesh está instalado desde el 2026-08-31 con **0 experimentos aplicados**. Criterio de
+aceptación ya acordado en C2: **un fallo inyectado que no deja síntoma en las trazas no es *ground
+truth*, es una etiqueta falsa.** Por eso cada uno lleva su **falsador**: qué observación significaría
+que el CRD se aplicó pero el fallo **no ocurrió**.
+
+- [ ] **7 · Timing fault de red** — `NetworkChaos` delay fijo.
+  **Firma:** `time_transaction` de la **arista** (granularidad C, fila del llamador) sube ≈ el delay;
+  p50 y p95 se desplazan **juntos**; la tasa de error no se mueve.
+  **Falsador:** si el p50 del llamador no se mueve, el CRD no mordió. *Ojo:* el delay actúa sobre
+  `eth0`, no sobre `localhost`, así que el access.log del **llamado** sigue normal — hay que mirar al
+  llamador, no al objetivo.
+
+- [ ] **8 · Resource contention externa** — `StressChaos` CPU sobre el objetivo.
+  **Firma:** p95 y p99 propios suben más que el p50 (encolamiento); si cruza el plazo aparece
+  `causa_error='deadline'`.
+  **Falsador:** p95 plano. **Medir además la fuga** hacia la otra arquitectura (D-H): el host comparte
+  CPU y no hay `limits.cpu`.
+
+- [ ] **9 · Heavy-tail** — `NetworkChaos` delay con jitter alto.
+  **Firma:** p50 casi quieto y p99 disparado → **el cociente p99/p50 sube**.
+  **Falsador:** si p50 y p99 suben juntos es un delay plano (#7), no cola pesada.
+
+- [ ] **10 · Omission real** — `NetworkChaos` loss.
+  **Firma:** el llamado **no escribe fila** → los **saltos por transacción bajan**; el llamador marca
+  `dependencia` o `degradado` según su política, con `flags_envoy` UF/UT.
+  **Falsador:** si los saltos por transacción no bajan, no hubo pérdida.
+
+- [ ] **11 · Partial failure por endpoint** — `HTTPChaos` por *path*. **Cierra R-1 sin tocar la app.**
+  **Firma:** la granularidad **B** muestra el síntoma en **un solo** `(id_recurso, endpoint)` mientras
+  los demás endpoints del mismo nodo siguen planos; la granularidad A lo diluye.
+  **Falsador:** si todos los endpoints del nodo se mueven, no es parcial.
+
+- [ ] **12 · Fail-stop** — `PodChaos` pod-kill.
+  **Firma:** **hueco de filas** del `id_recurso` y `dependencia` en sus llamadores; luego recuperación.
+  **Falsador:** sin hueco, el pod no murió o volvió demasiado rápido. *Ojo:* no confundir con el
+  reinicio de Fluent Bit (E-7), que abre un hueco idéntico sin que el servicio caiga.
+
+- [ ] **13 · Noisy neighbor** — `StressChaos` sobre un **vecino**, no sobre el objetivo.
+  **Firma:** el objetivo se degrada **sin fallo propio**, con sus perillas intactas.
+  **Falsador:** objetivo inalterado. **Es el más probable que falle:** el host va al 21 % de CPU, así
+  que puede no haber escasez que disputar. Si falla, es un hallazgo sobre el banco, no sobre el fallo.
+
+- [ ] **14 · Fail-slow oscilante** — `StressChaos` + `Schedule`.
+  **Firma:** el p95 oscila con el período del *schedule*; la serie muestra **autocorrelación**.
+  **Falsador:** serie plana o ruido sin período.
+
+- [ ] **15 · Desfase de reloj** — `TimeChaos`. No estaba en la taxonomía de §3 y en sistemas reales
+  es de los más difíciles de diagnosticar.
+  **Firma:** para un `id_recurso`, su `event_timestamp` queda desplazado respecto al resto de la
+  transacción → **hijos que aparecen antes que su padre**, o saltos de duración negativa.
+  **Falsador:** orden relativo intacto. **Solo es detectable desde E-35** (2026-10-04): con la
+  resolución de 1 s anterior, un desfase sub-segundo era invisible.
+
+### 4.2.1 Soporte del ejecutor — **4 CRDs añadidos el 2026-10-04**
+
+| mecanismo | CRD | decisión de diseño |
+|---|---|---|
+| `cola-pesada` | `NetworkChaos` delay | jitter ≫ latencia y `correlation: 0`, para que el p50 no se mueva y el p99 sí |
+| `fallo-por-endpoint` | `HTTPChaos` | intercepta en el puerto del **core (8081)**, no en el de Envoy (8080): así el fallo ocurre por debajo de Envoy y **queda registrado en la traza**. En 8080 el síntoma no llegaría al `access.log` |
+| `vecino-ruidoso` | `StressChaos` | el CRD es corriente; lo que lo hace «vecino ruidoso» es que el nodo estresado **no** es el observado. Esa relación vive en la campaña, y T-219 debe comprobarla |
+| `desfase-reloj` | `TimeChaos` | desplaza el reloj de **`core` y `envoy`**: es Envoy quien escribe `%START_TIME%`, así que sin mover su reloj el desfase no sería observable en la traza |
+
+Los cuatro **validados contra el API server real** con `kubectl apply --dry-run=server` (nada aplicado).
+
+### 4.3 Grupo C — actuador y código propio (4)
+
+| # | fallo | capa | cómo | esfuerzo |
+|--:|---|---|---|---|
+| 16 | **Configuration drift** | L3 | mover `carga.media` o `deadline_ms` por el actuador, sin log de error | **trivial** — ya funciona |
+| 17 | **Fail-slow gradual** | L2 | rampa de `carga.media` por el actuador; el ejecutor ya rampa en escalones de 30 s | **trivial** |
+| 18 | **Change-point / level shift** | L3 | salto sostenido de una perilla, sin rampa | **trivial** |
+| 19 | **Byzantine** | L3 | 200 con `Content-Length` coherente y un campo alterado | ✅ **implementado 2026-10-04** en `generic-app:2.2`; falta construir la imagen y desplegar |
+
+**Por qué Byzantine vale el único esfuerzo de código del catálogo:** es el único fallo que **ningún
+estadístico de latencia ni de error detecta**. Las 20 series del catálogo lo ven como tráfico sano.
+Si algún detector lo encuentra, será por la estructura, no por la magnitud — y eso es exactamente lo
+que la tesis quiere poner a prueba.
+
+**Relación de los 19 con las capas:** L1 = 4, 5, 6, 7, 9, 10, 11 · L2 = 1, 8, 13, 14, 17 ·
+L3 = 2, 3, 12, 15, 16, 18, 19. Las tres capas quedan cubiertas, y **17 de los 19 no requieren
+escribir código de aplicación**.
+
+
+### 4.4 Las 68 campañas: configuración y propósito *(revisado 2026-10-24)*
+
+**Qué es una campaña.** Un fichero JSON en `tools/campanas/campanas/` que declara **un mecanismo de
+fallo**, **sobre qué nodo**, **con qué intensidad** y **con qué perfil temporal**, más su **control
+negativo**. Es el objeto que produce el *ground truth* etiquetado: sin campañas no hay columna
+`etiqueta` y sin ella Fase 7 no tiene nada que evaluar. **Ningún fallo se declara en el manifiesto**
+—el manifiesto declara la arquitectura normal— y ninguna campaña modifica el manifiesto: todas
+actúan en caliente y restauran al terminar.
+
+**El conjunto.** 68 ficheros = **17 mecanismos × 4 arquitecturas**, generados por
+`generar-campanas.py`. Cada fichero tiene **2 eventos**:
+
+| evento | etiqueta | perfil | para qué |
+|---|---|---|---|
+| `control` | `normal` | 0 → 600 s, nada inyectado | línea base del **mismo nodo** en la **misma corrida**. Distingue si el detector reacciona a la anomalía o a la campaña |
+| el mecanismo | `anomalia` · `degradacion` · `cambio-de-regimen` | ver abajo | la inyección |
+
+Tres perfiles, y la forma **es** parte del fallo —`[Blazquez-2021]` (rampa vs. escalón vs. pico):
+
+| etiqueta | inicio | subida | meseta | bajada | total | forma |
+|---|--:|--:|--:|--:|--:|---|
+| `anomalia` | 900 s | 120 s | 900 s | 120 s | **2 040 s** | pico con bordes nítidos |
+| `degradacion` | 900 s | 300 s | 900 s | 300 s | **2 400 s** | rampa lenta (*fail-slow*) |
+| `cambio-de-regimen` | 900 s | — | 1 800 s | **no vuelve** | **2 700 s** | escalón permanente |
+
+Los 900 s iniciales no son relleno: son el margen que Fase 5 necesita para tener ventanas `NORMAL`
+contiguas antes del borde (regla de purga de ancho W, T-039).
+
+**Los 17 mecanismos.** La intensidad se declara **relativa al nodo objetivo** —`f:` fracción de su
+`deadline`, `x:` factor sobre su propio valor declarado, `=` absoluto solo cuando ya es una
+proporción— de modo que el número absoluto difiere entre arquitecturas pero el **valor normalizado
+es idéntico**. Es lo que hace la campaña comparable entre bloques.
+
+| | mecanismo | actuador | rol objetivo | intensidad | qué fallo de la taxonomía |
+|---|---|---|---|---|---|
+| c-100 | `saturacion` | motor | `cuello` | `carga.media` ×1,8 | A·1 *resource contention* por trabajo real |
+| c-101 | `deadline-propio` | motor | `cuello` | `deadline` ×0,55 | A·4 *timing fault* |
+| c-102 | `timeout-arista` | motor | `arista` | `timeout` ×0,50 del plazo | A·5 *omission* vista desde el llamado |
+| c-103 | `propagacion` | motor | `entrada` | `politica` → `parcial` | A·2/3 *gray failure* declarado |
+| c-104 | `malformadas` | generador | `entrada` | tasa = 5 % | A·6 subida de 4xx |
+| c-105 | `presion-memoria` | motor | `hoja` | `residente_mb` ×4 | mecanismo E contra el cgroup |
+| c-106 | `latencia-red` | Chaos Mesh | `hoja` | delay 0,40 × plazo | B·7 *timing fault* de red |
+| c-107 | `cola-pesada` | Chaos Mesh | `intermedio` | delay 0,08 + jitter 0,60 | B·9 *heavy-tail* |
+| c-108 | `perdida-red` | Chaos Mesh | `hoja` | pérdida 8 % | B·10 *omission* real |
+| c-109 | `fallo-por-endpoint` | Chaos Mesh | `entrada` | abort 20 % por *path* | B·11 *partial failure* `[Lou-2020]` |
+| c-110 | `caida` | Chaos Mesh | `hoja` | — | B·12 *fail-stop* |
+| c-111 | `vecino-ruidoso` | Chaos Mesh | `intermedio` | 2 *workers*, 85 % | B·13 *noisy neighbor* |
+| c-112 | `desfase-reloj` | Chaos Mesh | `intermedio` | desfase 0,30 × plazo | B·15 *clock skew* |
+| c-113 | `fail-slow` | motor | `cuello` | `carga.media` ×2,5, rampa | C·17 `[Gunawi-2018]` |
+| c-114 | `configuration-drift` | motor | `intermedio` | `carga.media` ×1,4, **sin volver** | C·16 `[Huang-2017]` |
+| c-115 | `cambio-de-nivel` | motor | `intermedio` | `carga.media` ×1,5, escalón | C·18 *changepoint* |
+| c-116 | `bizantino` | motor | `cuello` | 5 % de respuestas | C·19 `[Lamport-1982]` |
+
+Tres actuadores, y la diferencia importa: **`motor`** escribe perillas en `127.0.0.1:8082` por
+`kubectl exec`, **fuera de Envoy**, para que la orden de inyección no escriba su propia fila (12 de
+17); **`chaos-mesh`** aplica un CRD (7 de 17 — nunca ejercitada); **`generador`** toca el generador
+de tráfico (1 de 17). Cada mecanismo lleva en `notas` su **falsador**: la observación que diría que
+el fallo *no* ocurrió —«sin hueco de filas no murió», «si p50 y p99 suben juntos es delay plano, no
+cola pesada»—. Es lo que convierte la lista de comprobación de §4.2 en algo verificable.
+
+**Cómo se resuelven los roles.** `generar-campanas.py` es **ayuda de autoría**, no resolutor en
+ejecución (R-6): emite el nodo escrito literalmente. El rol se deriva del manifiesto —`cuello` =
+máximo de `carga.media × llegada_relativa / umbral.cpu`, donde `llegada_relativa` se propaga por las
+probabilidades de arista—, así que **cuenta la atrición de la topología**, que es lo que hace a esta
+definición la correcta. Mapa vigente:
+
+| rol | arq-a | arq-b | arq-c | arq-d |
+|---|---|---|---|---|
+| `entrada` | `catalog-api` | `edge-api` | `front-c` | `edge-d` |
+| `cuello` | `catalog-api` | `pricing-api` | `price-c` | `payment-d` |
+| `intermedio` | `orders-api` | `inventory-api` | `auth-c` | `audit-d` |
+| `hoja` | `auth-api` | `ledger-api` | `audit-c` | `archive-d` |
+| `arista` | `orders-api` | `inventory-api` | `auth-c` | `session-d` |
+
+> ⚠️ **`cuello` significa dos cosas distintas en el banco y hay que cerrarlo** *(2026-10-24, E-43)*.
+> Por esta definición declarada el cuello de `arq-a` es `catalog-api`; `ESTADO-ACTUAL.md §1` nombra
+> `payments-api` (el de techo de CPU más bajo). Medido con `kubectl top`, el nodo más cerca de su
+> techo es `catalog-api` en `arq-a`, `pricing-api` en `arq-b`, `search-c` en `arq-c` y `edge-d` en
+> `arq-d` — **solo `arq-b` coincide con las dos**. Las campañas usan la definición declarada, que es
+> la reproducible desde el manifiesto y no depende de la carga; es la que debe quedar, y el resto
+> del plan debe dejar de nombrar otra.
+
+**Veredicto del evaluador** (`evaluar-alineacion.py`, informe archivado en
+`artefactos-fase4/alineacion-campanas-2026-10-10.md`): cobertura 17/17 × 4 · **0 desalineaciones
+evitables** · 11/11 parámetros de intensidad comparables con **dispersión ≤ 1,07×** (umbral 1,50×).
+Esa dispersión es el resultado **después** de regenerar: las campañas escritas el 2026-10-05 habían
+caducado 27 minutos más tarde al cambiar los manifiestos, y daban 6 mecanismos no comparables con
+dispersión de 6,7×–12,4× (E-37).
+
+**Lo que queda desalineado, y es un hallazgo, no un defecto:** 8 de los 17 mecanismos apuntan a nodos
+de papel **estructuralmente distinto**, y no hay alternativa en esas arquitecturas:
+
+| rol objetivo | arquitectura desviada | por qué no se puede arreglar |
+|---|---|---|
+| `hoja` | **`arq-b`** — `ledger-api` es hoja **y** convergencia | es su única hoja |
+| `entrada` | **`arq-a`** — `catalog-api` tiene fan-out 1 | es una cadena pura: su entrada no puede divergir |
+
+Afecta a `caida`, `latencia-red`, `perdida-red` y `presion-memoria` (por `hoja`), y a
+`fallo-por-endpoint`, `malformadas`, `propagacion` y `timeout-arista` (por `entrada`).
+**No se debe «arreglar»:** igualar la composición de papeles exigiría darle divergencia a la cadena y
+quitársela al DAG, es decir **borrar la diferencia entre arquitecturas**, que es lo que el eje de
+complejidad mide. Lo correcto es declararlo: el informe se archiva junto al dataset y esos 8
+mecanismos se reportan con la advertencia.
+
+**Dos campañas violan el invariante de plazos anidados a propósito**, y está escrito en sus
+descripciones: `timeout-arista` —la inversión *es* el mecanismo del fallo (E-21)— y `deadline-propio`,
+donde el plazo nuevo puede quedar por debajo del timeout de las aristas salientes, que es lo que hace
+dominante la causa `deadline`. `verificar-e2e.sh` reportará la violación mientras corren: **es
+esperado, no una regresión**.
+
+**Estado de ejecución: 1 de 68.** El piloto `c-100-a-saturacion` (2026-10-11) verificó la cadena
+completa —la perilla se movió 0,96→1,44 en pasos de 30 s, el p50 la siguió 15→54 ms y **volvió a
+17 ms al restaurar**, 4 filas de verdad en `banco.campanas`, 2 anotaciones en Grafana— y dejó dos
+problemas abiertos:
+
+1. **Cero errores.** `pct_5xx` = 0, ningún `causa_error`, p95 de 237 ms contra un plazo de 2 650.
+   La causa está medida en **Fase 2 §2.5**: la concurrencia en vuelo es ~0,04 contra un umbral de 29.
+   Una campaña de saturación que no satura no produce la anomalía que su etiqueta afirma, así que
+   **T-214 es prerrequisito de las 67 restantes, no trabajo paralelo.**
+2. **Fase del ciclo confundida con el mecanismo.** Con `aceleracion = 150` —*segundos de reloj por
+   hora simulada*, luego 1 s de reloj = 24 s simulados— una campaña de 34 min barre **13,6 horas
+   simuladas** y cruza fronteras de curva (la ventana de anomalía del piloto fue de la hora 23,6 del
+   día 6 `finde` a la 07,2 del día 0 `laboral`). Cayó en valle: **160 filas en 19 minutos**.
+   `fase_ciclo` se registra como un escalar en `ini_real`, que no puede describir ese barrido.
+   **Decisión abierta** y bloqueante del lote (ver `15-registro-abierto.md §1`).
+
+Las tres campañas anteriores (`c-010`, `c-011`, `c-012`) están en `campanas/historico-pre-catalogo/`:
+se escribieron antes de la regla de intensidad y sus parámetros absolutos no son comparables.
+
 ## Checklist
 
-- [x] ~~Instalar y validar Chaos Mesh sobre el clúster Kubernetes de Fase 3 §3.0~~ ✅ **2026-08-31 (T-011).** Chaos Mesh **2.8.4**, 4 pods, 23 CRDs, **75 Mi**. **Esta fase deja de estar bloqueada.** Ver `ESTADO-ACTUAL.md` §16.1.
+- [x] ~~Instalar y validar Chaos Mesh sobre el clúster Kubernetes de Fase 3 §3.0~~ ✅ **2026-08-31 (T-011).** Chaos Mesh **2.8.4**, 4 pods, 23 CRDs, **75 Mi**. **Esta fase deja de estar bloqueada.** Ver `BITÁCORA` §16.1.
 
 > **Antes de implementar nada: responder C1 de `12-preguntas-de-orientacion.md`** — si el
 > catálogo de 20 fallos se implementa entero o se recorta. De esa respuesta cuelgan otras
 > dos decisiones del banco: si hace falta Prometheus como ground truth de los fallos L2
 > (E1) y si el broker de Kafka sigue sin compartirse entre arquitecturas (F2). Implementar
 > fallos antes de responderla es trabajo que puede resultar no usarse.
-- [ ] **T-215 — Mecanismo F: los primeros CRDs de Chaos Mesh, con comprobación dirigida.**
-  *(anotada 2026-09-05, paso 7 del orden de D-2.3 — no se implementa todavía)*
-  Chaos Mesh lleva instalado desde el 2026-08-31 con **23 CRDs registrados y cero experimentos
-  ejecutados**. El trabajo no es aprender la herramienta: es el descriptor de campaña (T-210) que
-  genera los CRDs desde una declaración y registra la ventana exacta como ground truth — con
-  `Schedule`, la ventana la fija el propio CRD y no hay que anotarla a mano.
-  **Hallazgo que cierra el riesgo R-1:** entre los CRDs está **`HTTPChaos`**, que aborta o retrasa
-  **por *path***, así que *partial failure por endpoint* se inyecta sin declarar coste por endpoint
-  en la app. También hay **`TimeChaos`** (desfase de reloj), un fallo que no está en la taxonomía
-  de §3 y que en sistemas reales es de los más difíciles de diagnosticar.
-  Criterio de aceptación, ya acordado en C2: **un fallo inyectado que no deja síntoma en las trazas
-  no es ground truth, es una etiqueta falsa** que envenena la evaluación de los cuatro modelos.
-- [ ] **T-216 — Mecanismo G: Byzantine y el endpoint de administración.**
-  *(anotada 2026-09-05, paso 8 del orden de D-2.3 — no se implementa todavía)*
-  Los fallos que **no pueden emerger de un recurso**: un pod saturado nunca va a corromper un campo
-  de la respuesta. Dos piezas:
-  **(a) *Configuration drift* sale casi gratis** — un endpoint `POST /admin/parametros` que mueva
-  `MAX_EN_VUELO` o `DEADLINE_MS` **en caliente** produce los regímenes 1 y 2 de §19.2, cada uno con
-  su firma, sin código nuevo. El `console.log` con marca de tiempo de ese cambio **es** el ground
-  truth de la ventana. `index.js` ya declara los dos con `let` a propósito.
-  **(b) Byzantine** es el único que necesita código de verdad: 200 con `Content-Length` coherente y
-  un campo alterado. Es el único fallo que ningún estadístico de latencia o error detecta.
+- [~] **T-215 — Mecanismo F: los CRDs de Chaos Mesh.** 🟡 **El ejecutor está listo; ninguna campaña
+  se ha aplicado.** Las 7 ramas de CRD están escritas en `ejecutar-campana.py` y las 68 campañas las
+  declaran (§4.4), pero **Chaos Mesh lleva 54 días con 23 CRDs registrados y CERO experimentos
+  ejecutados**: la rama `chaos-mesh` del ejecutor nunca se ha ejercitado. Es la ruta crítica de la
+  fase y la razón de su 19 %. La lista de comprobación dirigida, fallo por fallo con su falsador,
+  está en **§4.2**; el criterio de aceptación es C2: **un fallo inyectado que no deja síntoma en las
+  trazas no es *ground truth*, es una etiqueta falsa.** Historia y hallazgos (`HTTPChaos` cierra R-1,
+  `TimeChaos` añade un fallo fuera de la taxonomía de §3):
+  `historico/fase4-T215-T216-T219-bitacora-2026-09-05-a-2026-10-11.md`.
+- [~] **T-216 — Mecanismo G: el actuador del motor y el fallo bizantino.** 🟡 **implementado y
+  desplegado; el fallo nunca se ha inyectado.** El actuador vive en `127.0.0.1:8082` con 9 perillas,
+  semántica todo-o-nada, `restaurar`, y rechazo explícito de `umbral.cpu` (que es del cgroup, no del
+  proceso); no lo publica ni Envoy ni el `Service`, para que la orden de inyección no escriba su
+  propia fila. `bizantino.pct` corre en `generic-app:2.2` en los 25 pods: altera un dígito de un
+  campo numérico **preservando la longitud en bytes**, a propósito, para que `resp_bytes_cv` no pueda
+  delatarlo — es el único fallo del catálogo que ningún estadístico de latencia, error o tamaño ve, y
+  su única cuenta está en el contador `bizantinos` de `/api/estado`. **Las 4 campañas `bizantino`
+  están escritas y validadas, sin ejecutar.**
+- [x] **T-220 — Piloto de extremo a extremo del ejecutor.** ✅ **2026-10-11** — `c-100-a-saturacion`
+  sobre `catalog-api`, 34 min de reloj, 13 acciones. **Verificada la cadena completa**: la perilla
+  se movió de verdad (`carga.media` 0,80 → 0,96 → 1,12 → 1,28 → 1,44 en escalones de 30 s), la
+  mediana la siguió (15 → 43 → 50 → 54 ms) y **volvió a 17 ms al restaurar**, las 4 filas de
+  `banco.campanas` quedaron en `hecho`, la perilla quedó restaurada y Grafana recibió sus 2
+  anotaciones.
+  **Tres defectos que el piloto atrapó antes de las 67 restantes:**
+  1. `NameError: name 'arq' is not defined` en `ejecutar-campana.py` — `arq` era local de
+     `rellenar_factores()` y `main()` lo usaba para `roles_derivados`. **Habría abortado las 68
+     campañas en su primera llamada.** Corregido: la función lo devuelve.
+  2. `intensidad_final` se escribía siempre `NULL`. El DDL la justifica por el lazo cerrado, pero su
+     razón —«sin el valor final no se puede reportar qué recibió cada arquitectura»— vale igual en
+     lazo abierto. Corregido: se rellena con el valor de meseta cuando el evento declara **una**
+     perilla (52 de 64 eventos); con dos queda `NULL` porque una columna `Float32` no puede
+     representarlas y elegir una sería arbitrario.
+  3. El conjunto de 68 campañas estaba **caducado**: se escribió a las 03:43 del 2026-10-05 y los
+     manifiestos cambiaron a las 04:10, 27 min después. Las intensidades absolutas en ms venían de
+     los plazos viejos. Al regenerar, **23 de 68 cambiaron** y la dispersión cayó de 12,4× a 1,07×.
+     Lo que sobrevivió intacto fue lo escrito como factor relativo — argumento empírico para no
+     volver a parametrizar nada en milisegundos absolutos.
+  **Y un hallazgo que no es un defecto sino una restricción de calendario:** a `TIME_ACCELERATION`
+  150 una campaña de 34 min barre **13,6 horas simuladas** y cruza fases de la curva. La del piloto
+  cayó en el valle nocturno: la tasa bajó de 0,502 a 0,141 req/s y toda la ventana de anomalía dio
+  **160 filas en 19 minutos** — demasiado delgado para entrenar. Además **no produjo ni un error**
+  (`pct_5xx` 0, ninguna `causa_error`): el p95 llegó a 237 ms contra un plazo de 2 650. Antes de
+  lanzar las 67 hay que decidir entre repetir cada campaña en varias fases (×3–4 sobre 10,3 h),
+  estratificar por la fase registrada, o **bajar la aceleración durante las campañas**.
+
+- [x] **T-219 — Evaluador de alineación de campañas.** ✅ **2026-10-05**,
+  `tools/campanas/evaluar-alineacion.py`. Comprueba, sin tocar el banco: (a) que cada mecanismo del
+  catálogo esté definido en **las cuatro** arquitecturas; (b) que los nodos elegidos ocupen **papeles
+  equivalentes**, usando el resolutor de roles para *comprobar* aunque no se use para *apuntar*;
+  (c) que las intensidades sean comparables **en unidades del propio nodo**; (d) emite un informe que
+  se archiva junto al dataset. Veredicto vigente y sus cifras: **§4.4**.
+  Mitiga R-6, que el usuario dejó abierto a propósito al decidir que las campañas nombren nodos
+  explícitos: **el riesgo mayor no es el objetivo sino la intensidad** —250 ms sobre un nodo de p50
+  20 ms no es el mismo fallo que sobre uno de 800 ms—. Criterio de aceptación: una desalineación
+  introducida a mano debe hacerlo fallar. *(El propio evaluador falló una vez al informar su
+  veredicto: contaba desalineaciones estructurales e intensidades bajo una sola etiqueta — E-38.)*
 - [ ] Confirmar en Fase 1 §1.3 si `envoy.filters.http.fault` sigue siendo necesario como complemento de `NetworkChaos` (D-4.1) o si Chaos Mesh cubre por sí solo los casos L1 de la tabla §3.
-- [ ] Implementar L1 (fallos de red/protocolo) vía Chaos Mesh `NetworkChaos`: omission, timing fault, heavy-tail, partial failure por endpoint (los de menor costo, prioridad 1-2).
-- [ ] Implementar L2 (contención de recursos real) vía Chaos Mesh `StressChaos`/`IOChaos`: fail-slow gradual/oscilante, limplock, resource contention, noisy neighbor, anti-correlated contention.
-- [ ] Implementar L3 (estado de aplicación, código propio): Byzantine, gray failure, retry storm + post-recovery overload, cascading (comparte con Fase 2), contextual/concept drift/changepoint/shapelet/frequency shift, configuration drift, fail-stop.
-- [ ] Para cada fallo implementado, producir una prueba dirigida que confirme el síntoma esperado en las trazas (ej. para heavy-tail: confirmar en Trino que p50 se mantiene estable mientras p99 crece), y documentar su fundamento de realismo (criterio añadido en la confirmación de la pregunta #5, ver §2).
-- [ ] Actualizar el descriptor de campaña de fallos de Fase 2 §2.4 para incluir el nuevo campo `fault_type` con los valores de esta tabla.
+- [ ] 🔄 **Implementar L1 / L2 / L3** — *absorbidos (2026-10-24).* Estos tres puntos enumeraban los
+  mismos fallos que ya cuentan uno por uno en **§4.2** (los 9 de Chaos Mesh, con su falsador) y en
+  **§4.4** (los 17 mecanismos con actuador y rol). Mantenerlos duplicaba el denominador del avance.
+  Se siguen por esas dos listas.
+- [ ] Para cada fallo implementado, producir una prueba dirigida que confirme el síntoma esperado en las trazas (ej. para heavy-tail: confirmar en `banco.trazas` que p50 se mantiene estable mientras p99 crece — el falsador ya está escrito en las `notas` de cada campaña, §4.4), y documentar su fundamento de realismo (criterio añadido en la confirmación de la pregunta #5, ver §2).
+- [ ] ~~Actualizar el descriptor de campaña de fallos de Fase 2 §2.4 para incluir `fault_type`~~ ⛔ **sin objeto (2026-10-24)**: el descriptor de §2.4 era vocabulario v1 y se reescribió; el campo vigente es `mecanismo`, con los 17 valores de §4.4.
 - [ ] Ajustar la matriz de priorización de §2 aplicando el criterio de realismo confirmado por el usuario, documentando explícitamente por qué cada fallo de Prioridad 1 se considera representativo de un sistema distribuido real (no solo fácil de simular).
 
 ## Entregables
@@ -137,7 +413,7 @@ Se proponen tres capas de mecanismo, no mutuamente excluyentes — la tabla §3 
 | Chaos Mesh requiere permisos de administrador del clúster (CRDs, sidecar de inyección con privilegios de red/kernel) | Puede chocar con políticas de seguridad si el clúster Kubernetes es compartido con otras cargas | Documentar los permisos RBAC exactos que Chaos Mesh necesita como requisito explícito de despliegue del clúster de Fase 3, no como sorpresa a mitad de esta fase |
 | Implementar los fallos priorizados con rigor y con el criterio de realismo confirmado (§2) lleva más tiempo del disponible | Retraso de toda la cadena de fases 5-7 | Mantener la matriz de priorización (§2) como límite explícito de alcance; documentar cualquier fallo de Prioridad 2-3 que se decida omitir, en vez de dejarlo implícito |
 | Fallos L2 (contención real de recursos) pueden interferir entre sí si dos experimentos corren en el mismo host sin aislamiento | Ground truth contaminado (no se sabe si el síntoma vino del fallo inyectado o de interferencia del propio banco) | Cgroups estrictos por contenedor + documentar explícitamente qué recursos del host están dedicados a qué zona/arquitectura durante cada captura |
-| El síntoma de un fallo L3 (ej. concept drift) puede ser indistinguible en las trazas de simple ruido si no se calibra la magnitud | Ground truth débil, modelos no pueden aprender la diferencia | Validar cada mecanismo con la prueba dirigida (checklist) *antes* de darlo por implementado — no basta con que el código corra, el síntoma debe ser verificable en Trino/Redis |
+| El síntoma de un fallo L3 (ej. concept drift) puede ser indistinguible en las trazas de simple ruido si no se calibra la magnitud | Ground truth débil, modelos no pueden aprender la diferencia | Validar cada mecanismo con la prueba dirigida (checklist) *antes* de darlo por implementado — no basta con que el código corra, el síntoma debe ser verificable en `banco.trazas` |
 
 ## Dependencias
 
@@ -149,7 +425,7 @@ Se proponen tres capas de mecanismo, no mutuamente excluyentes — la tabla §3 
 ## Definition of Done
 
 - La matriz de priorización final está documentada con el criterio de realismo (§2) aplicado explícitamente a cada fallo incluido.
-- Todos los fallos de prioridad 1 (mínimo) están implementados vía Chaos Mesh (L1/L2) o código propio (L3), probados con prueba dirigida, y su síntoma es verificable en Trino/Grafana.
+- Todos los fallos de prioridad 1 (mínimo) están implementados vía Chaos Mesh (L1/L2) o código propio (L3), probados con prueba dirigida, y su síntoma es verificable en `banco.trazas`/Grafana.
 - El catálogo de `fault_type` está cerrado y versionado en el JSON Schema de campaña de fallos.
 
 ---

@@ -1,0 +1,20 @@
+[
+ {
+  "accion": "aplicar",
+  "zona": "a",
+  "nodo": "payments-api",
+  "unidad_antes": "10",
+  "unidad_despues": "15",
+  "carga_media_antes": "7.5",
+  "carga_media_despues": "5",
+  "inicio": "2026-11-17 02:19:36",
+  "fin": "2026-11-17 02:19:42",
+  "corte": "2026-11-17 02:34:42"
+ },
+ {
+  "accion": "revertir",
+  "zona": "a",
+  "inicio": "2026-11-17 03:43:00",
+  "fin": "2026-11-17 03:43:06"
+ }
+]

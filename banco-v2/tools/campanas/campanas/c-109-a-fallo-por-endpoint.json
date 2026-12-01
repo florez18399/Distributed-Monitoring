@@ -1,0 +1,44 @@
+{
+  "campana": "c-109-a-fallo-por-endpoint",
+  "descripcion": "Grupo B·11 partial failure [Lou-2020]. Cierra R-1. Visible en granularidad B, diluido en A — objetivo por rol `entrada` = `catalog-api` en arq-a. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "catalog-api"
+      },
+      "mecanismo": "fallo-por-endpoint",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "fallo-por-endpoint",
+      "objetivo": {
+        "nodo": "catalog-api"
+      },
+      "mecanismo": "fallo-por-endpoint",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo B·11 partial failure [Lou-2020]. Cierra R-1. Visible en granularidad B, diluido en A",
+      "parametros": {
+        "http.abort_pct": {
+          "a": 20
+        }
+      }
+    }
+  ]
+}

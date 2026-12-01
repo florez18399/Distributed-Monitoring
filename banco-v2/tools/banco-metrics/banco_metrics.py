@@ -30,6 +30,7 @@ import json
 import os
 import re
 import statistics
+import shutil
 import subprocess
 import sys
 import time
@@ -436,6 +437,166 @@ def sample_docker() -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# E-30 (2026-09-15) — MODO k3s
+# ---------------------------------------------------------------------------
+# Hasta hoy esta herramienta solo sabia leer `docker`: sobre el banco v2 daba
+# CRIT por los 50 contenedores del v1 parados y no veia NINGUN pod. Es el control
+# experimental que distingue saturacion del host de fallo inyectado, asi que un
+# instrumento ciego al banco que se somete a campanas no controla nada.
+#
+# `sample_k8s()` devuelve la MISMA forma que `sample_docker()` — contenedores con
+# consumo, limite, reinicios y OOM, agregados por grupo (namespace) y por rol
+# (nodo) — para que `evaluar()` y `render_snapshot()` funcionen sin cambios.
+
+NS_BANCO_RE = re.compile(r"^(arq-[a-z0-9]+|banco-base|chaos-mesh)$")
+
+
+def _kube(args: list[str], timeout: int = 60) -> str:
+    env_cfg = os.environ.get("KUBECONFIG") or "/etc/rancher/k3s/k3s.yaml"
+    return sh(["kubectl", "--kubeconfig", env_cfg] + args, timeout=timeout)
+
+
+def _q_mem(v: str | None) -> int:
+    if not v:
+        return 0
+    m = re.match(r"^(\d+(?:\.\d+)?)([KMGT]i?)?$", v)
+    if not m:
+        return 0
+    mult = {"Ki": 1024, "Mi": 1024**2, "Gi": 1024**3, "Ti": 1024**4,
+            "K": 1000, "M": 1000**2, "G": 1000**3, "T": 1000**4, None: 1}[m.group(2)]
+    return int(float(m.group(1)) * mult)
+
+
+def _q_cpu_m(v: str | None) -> float:
+    if not v:
+        return 0.0
+    return float(v[:-1]) if v.endswith("m") else float(v) * 1000
+
+
+def _reciente(ts: str | None, segundos: int = 3600) -> bool:
+    if not ts:
+        return False
+    try:
+        t = time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+    except ValueError:
+        return False
+    return time.time() - t <= segundos
+
+
+def hay_banco_k8s() -> bool:
+    out = _kube(["get", "ns", "-o", "name"], timeout=20)
+    return any(NS_BANCO_RE.match(l.split("/")[-1]) and l.split("/")[-1].startswith("arq-")
+               for l in out.split())
+
+
+def sample_k8s() -> dict:
+    raw = _kube(["get", "pods", "-A", "-o", "json"], timeout=60)
+    try:
+        pods = json.loads(raw).get("items", []) if raw else []
+    except json.JSONDecodeError:
+        pods = []
+    # kubectl top: millicores y MiB por CONTENEDOR (metrics-server).
+    top = {}
+    for line in _kube(["top", "pods", "-A", "--containers", "--no-headers"], timeout=60).splitlines():
+        f = line.split()
+        if len(f) >= 5:
+            top[(f[0], f[1], f[2])] = (_q_cpu_m(f[3]), _q_mem(f[4]))
+
+    containers, caidos, n_total = [], [], 0
+    for p in pods:
+        ns = p["metadata"]["namespace"]
+        if not NS_BANCO_RE.match(ns):
+            continue
+        pod = p["metadata"]["name"]
+        fase = p.get("status", {}).get("phase", "?")
+        if fase == "Succeeded":          # Jobs terminados (cableado): no son caidas
+            continue
+        nodo = p["metadata"].get("labels", {}).get("nodo") or \
+            p["metadata"].get("labels", {}).get("app") or pod.rsplit("-", 2)[0]
+        est = {c["name"]: c for c in p.get("status", {}).get("containerStatuses", [])}
+        for c in p["spec"]["containers"]:
+            n_total += 1
+            name = f"{ns}/{pod}/{c['name']}"
+            st = est.get(c["name"], {})
+            lim = _q_mem(c.get("resources", {}).get("limits", {}).get("memory"))
+            cpu_m, mem = top.get((ns, pod, c["name"]), (0.0, 0))
+            last = st.get("lastState", {}).get("terminated", {}) or {}
+            running = "running" in st.get("state", {}) and fase == "Running"
+            fila = {
+                "name": name, "group": ns, "role": f"{nodo}/{c['name']}",
+                # misma escala que `docker stats`: 100 % = un nucleo
+                "cpu_pct": round(cpu_m / 10.0, 2),
+                "mem_bytes": mem, "mem_pct_host": None,
+                "mem_limit_bytes": lim,
+                "mem_pct_limite_propio": round(mem / lim * 100, 2) if lim else None,
+                "restart_count": int(st.get("restartCount", 0)),
+                # Solo cuenta como OOM si el ultimo reinicio fue por OOMKilled
+                # en la ULTIMA HORA: un OOM de hace dias no explica un hueco de
+                # la ventana que se esta midiendo (se reporta como reinicio).
+                "oom_killed": last.get("reason") == "OOMKilled" and _reciente(last.get("finishedAt")),
+                "exit_code": last.get("exitCode", 0),
+                "pids": 0,
+            }
+            if running:
+                containers.append(fila)
+            else:
+                caidos.append({"name": name, "state": fase,
+                               "status": next(iter(st.get("state", {}) or {"?": 0})),
+                               **{k: fila[k] for k in ("restart_count", "oom_killed")}})
+
+    def agg(pred):
+        sel = [c for c in containers if pred(c)]
+        return {"n": len(sel), "cpu_pct": round(sum(c["cpu_pct"] for c in sel), 2),
+                "mem_bytes": int(sum(c["mem_bytes"] for c in sel))}
+
+    return {
+        "fuente": "k8s",
+        "n_total": n_total,
+        "n_corriendo": len(containers),
+        "caidos": caidos,
+        "containers": containers,
+        "por_grupo": {g: agg(lambda c, g=g: c["group"] == g)
+                      for g in sorted({c["group"] for c in containers})},
+        "por_rol": {r: agg(lambda c, r=r: c["role"].split("/")[1] == r)
+                    for r in sorted({c["role"].split("/")[1] for c in containers})},
+        "totales": agg(lambda c: True),
+        "sin_limite_memoria": sorted(c["name"] for c in containers if not c["mem_limit_bytes"]),
+    }
+
+
+# E-24. Procesos del host FUERA del banco con memoria relevante. Su actividad no
+# aparece en ninguna traza, asi que durante una campana son un confusor.
+COINQUILINO_MIN_BYTES = 300 * 1024 * 1024
+
+
+def coinquilinos() -> list[dict]:
+    out = []
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        cg = read_file(f"/proc/{pid}/cgroup")
+        if "kubepods" in cg or not cg:
+            continue
+        st = read_file(f"/proc/{pid}/status")
+        rss = re.search(r"VmRSS:\s+(\d+) kB", st)
+        swp = re.search(r"VmSwap:\s+(\d+) kB", st)
+        nombre = re.search(r"Name:\s+(\S+)", st)
+        total = (int(rss.group(1)) if rss else 0) * 1024 + (int(swp.group(1)) if swp else 0) * 1024
+        if nombre and total >= COINQUILINO_MIN_BYTES and nombre.group(1) not in (
+                "k3s-server", "containerd", "dockerd", "k3s"):
+            out.append({"pid": int(pid), "nombre": nombre.group(1),
+                        "rss_bytes": (int(rss.group(1)) if rss else 0) * 1024,
+                        "swap_bytes": (int(swp.group(1)) if swp else 0) * 1024})
+    return sorted(out, key=lambda x: -(x["rss_bytes"] + x["swap_bytes"]))
+
+
+def muestrear_banco(modo: str) -> dict:
+    if modo == "k8s" or (modo == "auto" and shutil.which("kubectl") and hay_banco_k8s()):
+        return sample_k8s()
+    return sample_docker()
+
+
 def sample_banco_deep() -> dict:
     """Sondas caras del pipeline (HDFS/Kafka/Redis). Solo en snapshot --deep."""
     out: dict = {}
@@ -685,6 +846,12 @@ def evaluar(snap: dict) -> list[dict]:
                           f"HDFS: {hd['datanodes_muertos']} DataNodes muertos",
                           muertos=hd["datanodes_muertos"]))
 
+    for c in snap.get("coinquilinos", [])[:5]:
+        out.append(_v("WARN", "coinquilino",
+                      f"{c['nombre']} (pid {c['pid']}) fuera del banco ocupa "
+                      f"{fmt_bytes(c['rss_bytes'])} RAM + {fmt_bytes(c['swap_bytes'])} swap: "
+                      "su actividad no esta en ninguna traza (E-24)", **c))
+
     if not out:
         out.append(_v("OK", "sin-hallazgos",
                       "Ningun umbral superado: el host no esta condicionando el "
@@ -749,7 +916,7 @@ def render_snapshot(snap: dict) -> str:
                      f"{gpu['temp_c']}C")
     L.append("")
 
-    L.append(f"--- BANCO ({d['n_corriendo']}/{d['n_total']} contenedores corriendo) ---")
+    L.append(f"--- BANCO [{d.get('fuente', 'docker')}] ({d['n_corriendo']}/{d['n_total']} contenedores corriendo) ---")
     L.append(f"{'grupo':<14}{'n':>4}{'CPU%':>9}{'RAM':>12}")
     for gname, gv in d["por_grupo"].items():
         L.append(f"{gname:<14}{gv['n']:>4}{gv['cpu_pct']:>9.1f}{fmt_bytes(gv['mem_bytes']):>12}")
@@ -814,9 +981,10 @@ def cmd_snapshot(args) -> int:
         "tipo": "snapshot",
         "label": args.label,
         "host": sample_host(interval=args.cpu_interval),
-        "docker": sample_docker(),
+        "docker": muestrear_banco(args.modo),
+        "coinquilinos": coinquilinos(),
     }
-    if args.deep:
+    if args.deep and snap["docker"].get("fuente") != "k8s":
         snap["banco"] = sample_banco_deep()
     snap["veredictos"] = evaluar(snap)
 
@@ -842,9 +1010,10 @@ def cmd_watch(args) -> int:
                 "label": args.label,
                 "n": n,
                 "host": sample_host(interval=args.cpu_interval),
-                "docker": sample_docker(),
+                "docker": muestrear_banco(args.modo),
+                "coinquilinos": coinquilinos(),
             }
-            if args.deep and (first or last):
+            if args.deep and (first or last) and snap["docker"].get("fuente") != "k8s":
                 snap["banco"] = sample_banco_deep()
             snap["veredictos"] = evaluar(snap)
             fh.write(json.dumps(snap, ensure_ascii=False) + "\n")
@@ -1150,6 +1319,117 @@ def cmd_budget(args) -> int:
     return 0
 
 
+DDL_SALUD = """
+CREATE TABLE IF NOT EXISTS banco.salud
+(
+  ts        DateTime64(3),
+  severidad LowCardinality(String),
+  veredicto LowCardinality(String),
+  mensaje   String,
+  evidencia String
+)
+ENGINE = MergeTree ORDER BY ts
+TTL toDateTime(ts) + INTERVAL 400 DAY
+"""
+
+
+def cmd_salud(args) -> int:
+    """T-205 — persiste el estado del host para poder juzgar ventanas DESPUES.
+
+    POR QUE EXISTE. `evaluar()` ya emitia estos veredictos, pero solo a pantalla.
+    Un veredicto que no se guarda no sirve para la regla de validez: cuando se
+    construye un dataset, dias despues de la captura, no hay forma de saber si
+    una ventana coincidio con `oom-kill` o con `swap-thrashing`. Y una ventana
+    capturada mientras el host se asfixiaba NO es una observacion del fenomeno:
+    es una observacion del host, indistinguible de un fallo inyectado. Esa
+    confusion es exactamente la que T-205 existe para impedir.
+
+    REGLA (Fase 2, T-205):
+      descartar o repetir  -> swap-thrashing | oom-kill | contenedor-caido
+      registrar como condicion -> swap-activo | contenedor-mem
+    """
+    snap = muestrear_banco(getattr(args, "modo", "auto"))
+    snap["veredictos"] = evaluar(snap)
+    # Estrangulamiento CFS por nodo. Medido el 2026-10-05: los dos cuellos
+    # pasaban el 62 % de los periodos estrangulados EN REGIMEN NORMAL, y eso no
+    # aparecia en ninguna parte. Es covariable de primer orden: con el nodo ya al
+    # tope de su cuota, un fallo de CPU inyectado casi no lo empeora, y la
+    # latencia que se mide es la de la cuota, no la de la funcion de servicio.
+    for v in _throttling():
+        snap["veredictos"].append(v)
+    filas = []
+    for v in snap["veredictos"]:
+        filas.append(json.dumps({
+            "ts": _iso_ms(), "severidad": v["sev"], "veredicto": v["code"],
+            "mensaje": v["msg"][:500],
+            "evidencia": json.dumps(v.get("evidencia", {}), ensure_ascii=False)[:1000],
+        }, ensure_ascii=False))
+    if not filas:
+        # Sin veredictos el host esta sano, y eso TAMBIEN hay que registrarlo:
+        # la ausencia de fila no se puede distinguir de "nadie midio".
+        filas.append(json.dumps({"ts": _iso_ms(), "severidad": "OK",
+                                 "veredicto": "sano", "mensaje": "sin veredictos",
+                                 "evidencia": "{}"}))
+    _ch(DDL_SALUD)
+    _ch("INSERT INTO banco.salud FORMAT JSONEachRow", "\n".join(filas) + "\n")
+    if getattr(args, "json", False):
+        print(json.dumps(snap["veredictos"], ensure_ascii=False, indent=1))
+    else:
+        print("banco.salud: %d veredicto(s) registrado(s)" % len(filas))
+        for v in snap["veredictos"]:
+            print("  [%s] %s — %s" % (v["sev"], v["code"], v["msg"][:90]))
+    return 2 if any(v["sev"] == "CRIT" for v in snap["veredictos"]) else 0
+
+
+def _throttling():
+    """Lee cpu.stat del cgroup de cada contenedor `core` del banco."""
+    import subprocess
+    env = dict(os.environ); env.setdefault("KUBECONFIG", "/etc/rancher/k3s/k3s.yaml")
+    out = []
+    try:
+        ns = subprocess.run(["kubectl", "get", "ns", "-o",
+                             "jsonpath={range .items[*]}{.metadata.name}{\"\\n\"}{end}"],
+                            capture_output=True, text=True, timeout=30, env=env).stdout.split()
+    except Exception:
+        return out
+    for n in [x for x in ns if x.startswith("arq-")]:
+        deps = subprocess.run(["kubectl", "-n", n, "get", "deploy", "-o",
+                               "jsonpath={range .items[*]}{.metadata.name}{\"\\n\"}{end}"],
+                              capture_output=True, text=True, timeout=30, env=env).stdout.split()
+        for d in deps:
+            r = subprocess.run(["kubectl", "-n", n, "exec", "deploy/" + d, "-c", "core", "--",
+                                "cat", "/sys/fs/cgroup/cpu.stat"],
+                               capture_output=True, text=True, timeout=30, env=env).stdout
+            g = lambda k: next((int(l.split()[1]) for l in r.splitlines() if l.startswith(k)), 0)
+            per, thr, tu, us = g("nr_periods"), g("nr_throttled"), g("throttled_usec"), g("usage_usec")
+            if not per:
+                continue
+            pct = 100.0 * thr / per
+            sev = "CRIT" if pct >= 50 else ("WARN" if pct >= 10 else "OK")
+            out.append(_v(sev, "cpu-estrangulado",
+                          "%s/%s: %.0f%% de periodos CFS estrangulados "
+                          "(espera %.0f s de cuota contra %.0f s de CPU usada)"
+                          % (n, d, pct, tu / 1e6, us / 1e6),
+                          ns=n, deploy=d, pct=round(pct, 1),
+                          throttled_s=round(tu / 1e6), usage_s=round(us / 1e6)))
+    return out
+
+
+def _iso_ms():
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+
+
+def _ch(consulta, entrada=None):
+    import subprocess
+    args = ["kubectl", "-n", "banco-base", "exec", "-i", "deploy/clickhouse", "--",
+            "clickhouse-client", "-q", consulta]
+    env = dict(os.environ)
+    env.setdefault("KUBECONFIG", "/etc/rancher/k3s/k3s.yaml")
+    return subprocess.run(args, input=entrada, capture_output=True, text=True,
+                          timeout=60, env=env).stdout
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         prog="banco_metrics.py", description=__doc__,
@@ -1157,6 +1437,9 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--modo", choices=["auto", "k8s", "docker"], default="auto",
+                        help="fuente del estado del banco: k3s (v2) o docker (v1). "
+                             "auto = k8s si hay namespaces arq-*")
     common.add_argument("--label", default=None,
                         help="Etiqueta del experimento (queda en el JSON)")
     common.add_argument("--cpu-interval", type=float, default=0.4,
@@ -1182,6 +1465,11 @@ def main() -> int:
     r.add_argument("--md", default=None, help="Tambien escribe un reporte Markdown")
     r.add_argument("--json", action="store_true")
     r.set_defaults(func=cmd_report)
+
+    v = sub.add_parser("salud", parents=[common],
+                       help="Persiste los veredictos del host en banco.salud (T-205)")
+    v.add_argument("--json", action="store_true")
+    v.set_defaults(func=cmd_salud)
 
     b = sub.add_parser("budget", help="Presupuesto: costo por zona y margen restante")
     b.add_argument("--json", action="store_true")

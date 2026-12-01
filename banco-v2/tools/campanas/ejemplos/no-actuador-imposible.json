@@ -1,0 +1,11 @@
+{
+  "campana": "no-actuador-imposible",
+  "descripcion": "Un endpoint de administracion no puede hacer desaparecer su propio pod. 'caida' es PodChaos y solo Chaos Mesh la realiza.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-1", "objetivo": { "nodo": "auth-api" }, "mecanismo": "caida",
+      "actuador": "endpoint-admin", "perfil": { "inicio_s": 0, "meseta_s": 300 },
+      "etiqueta": "anomalia" }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "campana": "c-108-c-perdida-red",
+  "descripcion": "Grupo B·10 omission real. Falsador: si los saltos por transaccion no bajan, no hubo perdida — objetivo por rol `hoja` = `audit-c` en arq-c. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "c",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "audit-c"
+      },
+      "mecanismo": "perdida-red",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "perdida-red",
+      "objetivo": {
+        "nodo": "audit-c"
+      },
+      "mecanismo": "perdida-red",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo B·10 omission real. Falsador: si los saltos por transaccion no bajan, no hubo perdida",
+      "parametros": {
+        "red.perdida_pct": {
+          "a": 8
+        }
+      }
+    }
+  ]
+}

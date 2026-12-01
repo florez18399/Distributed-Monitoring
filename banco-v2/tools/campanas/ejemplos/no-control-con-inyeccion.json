@@ -1,0 +1,11 @@
+{
+  "campana": "no-control-con-inyeccion",
+  "descripcion": "Una ventana etiquetada 'normal' que ademas inyecta algo destruye el control negativo sin dejar rastro: los falsos positivos que se midan ahi no lo son.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-1", "objetivo": { "nodo": "catalog-api" }, "mecanismo": "saturacion",
+      "actuador": "endpoint-admin", "perfil": { "inicio_s": 0, "meseta_s": 600 },
+      "parametros": { "carga.media": { "a": 4.0 } }, "etiqueta": "normal" }
+  ]
+}

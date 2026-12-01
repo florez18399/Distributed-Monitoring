@@ -1,6 +1,6 @@
 # 12 — Preguntas de orientación: qué debe medir el banco y cómo se configura
 
-**Versión del plan:** 0.14.0 · **Creado:** 2026-08-31
+**Versión del plan:** 0.27.0 · **Última edición:** 2026-09-26 · **Creado:** 2026-08-31
 **Página:** https://claude.ai/code/artifact/d68e6eac-e5d1-46d1-bd6b-2a355a593d88 (fuente en `artefactos-fase3/preguntas-de-orientacion.html`)
 **Respondido:** 2026-09-05. Las cinco que pedían profundización (A2, B2, B3, D1, D2) se desarrollan en
 `13-marco-conceptual-complejidad-y-ventaneo.md` — página: https://claude.ai/code/artifact/cb9f055d-1d22-43c8-ba8f-ff47b1b277aa
@@ -43,7 +43,7 @@ la Fase 5 se apoya en un `count()` por ventana — pero nunca se ha dicho de qu�
 > transacción. Esas dos filas no son un duplicado, son dos saltos distintos al mismo
 > destino. La identidad de fila que T-DUP1 estableció era correcta **solo mientras toda
 > topología fuera un árbol**; para una topología arbitraria hay que incluir al llamador:
-> (`id_transaccion`, `id_recurso`, `id_consumer`). Ver `ESTADO-ACTUAL.md` §16.4.
+> (`id_transaccion`, `id_recurso`, `id_consumer`). Ver `BITÁCORA` §16.4.
 >
 > Consecuencia directa para esta pregunta: en una DAG, «cuántos saltos» y «cuántas
 > transacciones» divergen mucho más que en una cadena — A mide **1,609** saltos/transacción
@@ -62,6 +62,26 @@ ahora es tirar esa firma antes de haberla visto.
  2. Hacemos un cambio en la traza, agregaremos un id_correlation que se envie desde consumidor a servicio 
 
  de esta manera determinamos en las trazas la relacion entre recursos(servicios) y la relacion entre transacciones(que son unicas), pero ese correlation_id sera el que se propaga
+
+> **Verificado contra el banco el 2026-09-26.** De los dos puntos de la RTA, el primero **ya está
+> cumplido** y el segundo **es redundante**:
+>
+> 1. `id_consumer` ya trae al llamador cualificado (`b/edge-api-1`, `b/pricing-api-1`,
+>    `external/user-window-…`), que es exactamente lo que pedía el punto 1.
+> 2. `id_transaccion` **ya se propaga entre saltos**: medido en 5 minutos de arq-b, 245
+>    transacciones de 3 saltos, 516 de 4 y 256 de 5, todas agrupadas correctamente. Un
+>    `id_correlation` adicional duplicaría lo que esa columna ya hace.
+>
+> La relación entre recursos y entre transacciones se obtiene hoy de
+> `(id_transaccion, id_consumer, id_recurso)`. Lo que **sí** falta, y se encontró buscando esto, es
+> **E-35: la resolución temporal es de 1 segundo**, así que los saltos de una transacción no pueden
+> ordenarse causalmente.
+>
+> **Decisión del usuario 2026-09-26:** se arregla E-35 y `id_correlation` se **aplaza al *retry
+> storm*** de Fase 4 L3, que es donde por primera vez habrá dos transacciones distintas causadas por
+> la misma acción de usuario y hará falta un id que las agrupe (o un contador `intento`). Evita una
+> columna sin consumidor. Ambos cambios abren frontera y están **congelados** hasta que se resuelva
+> la base comparativa (`artefactos-fase7/marco-comparativo-arquitecturas-2026-09-26.md`).
 
 ### A2 · ¿«Saltos por transacción» entra en el **vector de complejidad**? *(T-035)*
 
@@ -135,6 +155,18 @@ ciclo). Variar solo la topología manteniendo el resto constante es el diseño q
 permite atribuir diferencias a la complejidad y no al escenario.
 
 **RTA B1** Seguimos con las 3 piloto, pero con la posibilidad de agregar mas a la comparacion.
+
+> **Resuelta 2026-09-26: son 4.** Esta RTA decía 3 y D-D decía 4; **la cifra vigente es 4**, y
+> `arq-b` no se retira. (Hubo un paso intermedio ese día en que se consideró reducir a 2; quedó
+> superado.)
+>
+> La objeción que motivó ese paso intermedio —con pocos puntos nada es atribuible— se resuelve
+> **cambiando la unidad de agregación, no el número de arquitecturas**: los puntajes absolutos entre
+> arquitecturas no son comparables, pero los **rangos dentro de cada bloque** sí lo son, y es sobre
+> rangos que `[Demsar-2006]` construye la comparación de varios algoritmos sobre conjuntos de
+> dificultad distinta. Cada arquitectura es un **bloque**; los bloques se multiplican además por
+> ventana y por tipo de fallo, que no cuestan captura adicional. Detalle en
+> `artefactos-fase7/diseno-experimental-comparacion-modelos-2026-09-26.md §5`.
 Importante: Cada arquitectura debe ser aislada, es decir no compartir ningun recurso de hardware para evitar el ruido. Definamos limites de cpu y memoria para que la saturacion en una no afecte el comportamiento de las demas 
 
 ### B2 · ¿El vector de complejidad se emite como **artefacto por despliegue**? *(T-018)*
@@ -344,7 +376,7 @@ capacidad del banco por cero coste conceptual. **Responder C1 antes que esta.**
 1. Responder un bloque entero de una vez (las preguntas dentro de un bloque se
    condicionan entre sí).
 2. Escribir la respuesta bajo la pregunta, con fecha, igual que las decisiones
-   `D-x.y` de `ESTADO-ACTUAL.md §5`.
+   `D-x.y` de `BITÁCORA §5`.
 3. Abrir o cerrar las tareas que la respuesta desbloquee, y anotarlo en
    `ESTADO-ACTUAL.md`.
 

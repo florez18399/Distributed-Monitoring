@@ -1,0 +1,659 @@
+{
+  "uid": "banco-6-5-explorador",
+  "title": "6.5 · Explorador de estadísticos",
+  "description": "Cada estadístico del catálogo de Fase 5 calculado en vivo sobre banco.trazas, con ventana W y solape elegibles.",
+  "tags": [
+    "banco",
+    "fase6",
+    "fase5",
+    "explorador"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-7h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "zona",
+        "label": "Arquitectura",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-uid"
+        },
+        "refresh": 1,
+        "includeAll": true,
+        "multi": true,
+        "query": {
+          "refId": "zona",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT DISTINCT zona FROM banco.trazas ORDER BY zona"
+        },
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "gran",
+        "label": "Granularidad",
+        "type": "custom",
+        "query": "A · servicio : id_recurso, B · endpoint : id_recurso || ' ' || endpoint, C · arista : (consumer_type='external'?'externo':source_service) || ' -> ' || id_recurso",
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "A · servicio",
+            "value": "id_recurso",
+            "selected": false
+          },
+          {
+            "text": "B · endpoint",
+            "value": "id_recurso || ' ' || endpoint",
+            "selected": false
+          },
+          {
+            "text": "C · arista",
+            "value": "(consumer_type='external'?'externo':source_service) || ' -> ' || id_recurso",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "A · servicio",
+          "value": "id_recurso"
+        }
+      },
+      {
+        "name": "entidad",
+        "label": "Entidad",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-uid"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "query": {
+          "refId": "entidad",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT DISTINCT ${gran:raw} AS e FROM banco.trazas WHERE zona IN (${zona:singlequote}) AND event_timestamp > now() - INTERVAL 1 DAY ORDER BY e"
+        },
+        "current": {
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": []
+      },
+      {
+        "name": "estadistico",
+        "label": "Estadístico",
+        "type": "custom",
+        "query": "tasa_req · todos (el volumen es la base del ciclo) : count() / W, lat_media · A\\, C\\, E : avg(time_transaction), lat_p50 · A\\, C\\, E : quantileExact(0.5)(time_transaction), lat_desv · A\\, B\\, E : stddevPop(time_transaction), lat_iqr · A\\, B\\, E : quantileExact(0.75)(time_transaction) - quantileExact(0.25)(time_transaction), lat_cv · A\\, B\\, E : if(avg(time_transaction) = 0\\, 0\\, stddevPop(time_transaction) / avg(time_transaction)), lat_p95 · A\\, B\\, C (heavy-tail) : quantileExact(0.95)(time_transaction), lat_p99 · A\\, B\\, C (heavy-tail) : quantileExact(0.99)(time_transaction), lat_asimetria · shapelet / heavy-tail : skewPop(time_transaction), lat_curtosis · shapelet / heavy-tail : kurtPop(time_transaction), tasa_error · A\\, B\\, C\\, D-estricta : countIf(status_response >= 500) / count(), tasa_4xx · 4xx de cliente : countIf(status_response >= 400 AND status_response < 500) / count(), tasa_shed · A : countIf(causa_error = 'shed') / count(), tasa_deadline · C : countIf(causa_error = 'deadline') / count(), tasa_dependencia · D-estricta : countIf(causa_error = 'dependencia') / count(), tasa_abortada · B (lado llamado) : countIf(status_response = 0) / count(), tasa_degradado · D-parcial (falla gris) : countIf(causa_error = 'degradado') / count(), resp_bytes_media · D-parcial\\, E : avg(resp_body_size), resp_bytes_cv · D-parcial (falla gris\\, sin cabecera) : if(avg(resp_body_size) = 0\\, 0\\, stddevPop(resp_body_size) / avg(resp_body_size))",
+        "multi": true,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "tasa_req · todos (el volumen es la base del ciclo)",
+            "value": "count() / W",
+            "selected": false
+          },
+          {
+            "text": "lat_media · A, C, E",
+            "value": "avg(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_p50 · A, C, E",
+            "value": "quantileExact(0.5)(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_desv · A, B, E",
+            "value": "stddevPop(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_iqr · A, B, E",
+            "value": "quantileExact(0.75)(time_transaction) - quantileExact(0.25)(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_cv · A, B, E",
+            "value": "if(avg(time_transaction) = 0, 0, stddevPop(time_transaction) / avg(time_transaction))",
+            "selected": false
+          },
+          {
+            "text": "lat_p95 · A, B, C (heavy-tail)",
+            "value": "quantileExact(0.95)(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_p99 · A, B, C (heavy-tail)",
+            "value": "quantileExact(0.99)(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_asimetria · shapelet / heavy-tail",
+            "value": "skewPop(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "lat_curtosis · shapelet / heavy-tail",
+            "value": "kurtPop(time_transaction)",
+            "selected": false
+          },
+          {
+            "text": "tasa_error · A, B, C, D-estricta",
+            "value": "countIf(status_response >= 500) / count()",
+            "selected": false
+          },
+          {
+            "text": "tasa_4xx · 4xx de cliente",
+            "value": "countIf(status_response >= 400 AND status_response < 500) / count()",
+            "selected": false
+          },
+          {
+            "text": "tasa_shed · A",
+            "value": "countIf(causa_error = 'shed') / count()",
+            "selected": false
+          },
+          {
+            "text": "tasa_deadline · C",
+            "value": "countIf(causa_error = 'deadline') / count()",
+            "selected": false
+          },
+          {
+            "text": "tasa_dependencia · D-estricta",
+            "value": "countIf(causa_error = 'dependencia') / count()",
+            "selected": false
+          },
+          {
+            "text": "tasa_abortada · B (lado llamado)",
+            "value": "countIf(status_response = 0) / count()",
+            "selected": false
+          },
+          {
+            "text": "tasa_degradado · D-parcial (falla gris)",
+            "value": "countIf(causa_error = 'degradado') / count()",
+            "selected": false
+          },
+          {
+            "text": "resp_bytes_media · D-parcial, E",
+            "value": "avg(resp_body_size)",
+            "selected": false
+          },
+          {
+            "text": "resp_bytes_cv · D-parcial (falla gris, sin cabecera)",
+            "value": "if(avg(resp_body_size) = 0, 0, stddevPop(resp_body_size) / avg(resp_body_size))",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": [
+            "lat_p95 · A, B, C (heavy-tail)"
+          ],
+          "value": [
+            "quantileExact(0.95)(time_transaction)"
+          ]
+        }
+      },
+      {
+        "name": "W",
+        "label": "Ventana W",
+        "type": "custom",
+        "query": "30 s (12 min sim) : 30, 60 s (24 min sim) : 60, 300 s (2 h sim) : 300, 900 s (6 h sim) : 900, 1 h (24 h sim) : 3600, 6 h (144 h sim) : 21600",
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "30 s (12 min sim)",
+            "value": "30",
+            "selected": false
+          },
+          {
+            "text": "60 s (24 min sim)",
+            "value": "60",
+            "selected": false
+          },
+          {
+            "text": "300 s (2 h sim)",
+            "value": "300",
+            "selected": false
+          },
+          {
+            "text": "900 s (6 h sim)",
+            "value": "900",
+            "selected": false
+          },
+          {
+            "text": "1 h (24 h sim)",
+            "value": "3600",
+            "selected": false
+          },
+          {
+            "text": "6 h (144 h sim)",
+            "value": "21600",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "300 s (2 h sim)",
+          "value": "300"
+        }
+      },
+      {
+        "name": "K",
+        "label": "Solape",
+        "type": "custom",
+        "query": "sin solape (s = W) : 1, 50 % (s = W/2) : 2, 75 % (s = W/4) : 4",
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "sin solape (s = W)",
+            "value": "1",
+            "selected": false
+          },
+          {
+            "text": "50 % (s = W/2)",
+            "value": "2",
+            "selected": false
+          },
+          {
+            "text": "75 % (s = W/4)",
+            "value": "4",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "50 % (s = W/2)",
+          "value": "2"
+        }
+      },
+      {
+        "name": "comparar",
+        "label": "Comparar con",
+        "type": "custom",
+        "query": "nada : -1, día simulado anterior : 3600, semana simulada anterior : 25200",
+        "multi": false,
+        "includeAll": false,
+        "options": [
+          {
+            "text": "nada",
+            "value": "-1",
+            "selected": false
+          },
+          {
+            "text": "día simulado anterior",
+            "value": "3600",
+            "selected": false
+          },
+          {
+            "text": "semana simulada anterior",
+            "value": "25200",
+            "selected": false
+          }
+        ],
+        "current": {
+          "text": "nada",
+          "value": "-1"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "Cómo leer este tablero",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [],
+      "id": 1,
+      "options": {
+        "mode": "markdown",
+        "content": "**Cada punto en t resume la ventana [t − W, t)** — se dibuja al final porque es lo que un detector sabe en t. Elija *Ventana W* y *Solape*; el selector de tiempo solo decide qué tramo se mira: **arrastrar sobre un gráfico hace zoom, `Ctrl+Z` lo deshace y las flechas `<` `>` del selector desplazan el rango**. W no cambia con el zoom. Si el rango no cabe en 1500 ventanas, el stride crece (sin solape) y lo indica el panel *stride efectivo*.\n\nBase de tiempo: `TIME_ACCELERATION = 150` → 1 h simulada = 150 s de reloj, 1 día simulado = 60 min, 1 semana simulada = 7 h. *Comparar con* superpone (discontinua) la misma serie un día o una semana simulada antes: lo que se separa de su propio pasado es lo que un detector estacional debería marcar.\n\nLas ventanas **sin filas no se dibujan** (valle nocturno): no son 0, son ausencia de muestra. Ver `n_filas`."
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Stride efectivo",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "WITH toDateTime64($__fromTime, 3) AS t0, toDateTime64($__toTime, 3) AS t1,\n     ${W:raw} AS W, ${K:raw} AS K, intDiv(W, K) AS s0,\n     toUInt32(dateDiff('second', t0, t1)) AS rango,\n     if(intDiv(rango, s0) <= 1500, s0, W * toUInt32(ceil(rango / (1500 * W)))) AS s\nSELECT s AS valor"
+        }
+      ],
+      "id": 2,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Ventanas en el rango",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "WITH toDateTime64($__fromTime, 3) AS t0, toDateTime64($__toTime, 3) AS t1,\n     ${W:raw} AS W, ${K:raw} AS K, intDiv(W, K) AS s0,\n     toUInt32(dateDiff('second', t0, t1)) AS rango,\n     if(intDiv(rango, s0) <= 1500, s0, W * toUInt32(ceil(rango / (1500 * W)))) AS s\nSELECT intDiv(rango, s) AS valor"
+        }
+      ],
+      "id": 3,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Filas en el rango",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 12,
+        "x": 12,
+        "y": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT count() AS valor FROM banco.trazas WHERE $__timeFilter(event_timestamp) AND zona IN (${zona:singlequote}) AND (${gran:raw}) IN (${entidad:singlequote})"
+        }
+      ],
+      "id": 4,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "n_filas por ventana (T-038: bajo 20 = muestra pobre)",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 0,
+          "rawSql": "WITH toDateTime64($__fromTime, 3) AS t0, toDateTime64($__toTime, 3) AS t1,\n     ${W:raw} AS W, ${K:raw} AS K, 1500 AS MAXP,\n     intDiv(W, K) AS s0,\n     toUInt32(dateDiff('second', t0, t1)) AS rango,\n     if(intDiv(rango, s0) <= MAXP, s0, W * toUInt32(ceil(rango / (MAXP * W)))) AS s,\n     if(s = s0, K, 1) AS kk,\n     0 AS desfase\nSELECT ventana_ini + toIntervalSecond(W) AS time, entidad, valor FROM (\n  SELECT zona || '/' || (${gran:raw}) || '' AS entidad,\n         toStartOfInterval(event_timestamp + toIntervalSecond(desfase), toIntervalSecond(s))\n           - toIntervalSecond(d * s) AS ventana_ini,\n         toFloat64(toFloat64(count())) AS valor\n  FROM banco.trazas ARRAY JOIN range(kk) AS d\n  WHERE desfase >= 0 AND zona IN (${zona:singlequote})\n    AND (${gran:raw}) IN (${entidad:singlequote})\n    AND event_timestamp >= t0 - toIntervalSecond(W + desfase)\n    AND event_timestamp <  t1 - toIntervalSecond(desfase)\n    AND event_timestamp + toIntervalSecond(desfase) < ventana_ini + toIntervalSecond(W)\n  GROUP BY zona, entidad, ventana_ini\n  HAVING ventana_ini + toIntervalSecond(W) > t0 AND ventana_ini + toIntervalSecond(W) <= t1\n)\nORDER BY time\nSETTINGS max_execution_time = 60"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 0,
+          "rawSql": "WITH toDateTime64($__fromTime, 3) AS t0, toDateTime64($__toTime, 3) AS t1,\n     ${W:raw} AS W, ${K:raw} AS K, 1500 AS MAXP,\n     intDiv(W, K) AS s0,\n     toUInt32(dateDiff('second', t0, t1)) AS rango,\n     if(intDiv(rango, s0) <= MAXP, s0, W * toUInt32(ceil(rango / (MAXP * W)))) AS s,\n     if(s = s0, K, 1) AS kk,\n     ${comparar:raw} AS desfase\nSELECT ventana_ini + toIntervalSecond(W) AS time, entidad, valor FROM (\n  SELECT zona || '/' || (${gran:raw}) || ' · periodo anterior' AS entidad,\n         toStartOfInterval(event_timestamp + toIntervalSecond(desfase), toIntervalSecond(s))\n           - toIntervalSecond(d * s) AS ventana_ini,\n         toFloat64(toFloat64(count())) AS valor\n  FROM banco.trazas ARRAY JOIN range(kk) AS d\n  WHERE desfase >= 0 AND zona IN (${zona:singlequote})\n    AND (${gran:raw}) IN (${entidad:singlequote})\n    AND event_timestamp >= t0 - toIntervalSecond(W + desfase)\n    AND event_timestamp <  t1 - toIntervalSecond(desfase)\n    AND event_timestamp + toIntervalSecond(desfase) < ventana_ini + toIntervalSecond(W)\n  GROUP BY zona, entidad, ventana_ini\n  HAVING ventana_ini + toIntervalSecond(W) > t0 AND ventana_ini + toIntervalSecond(W) <= t1\n)\nORDER BY time\nSETTINGS max_execution_time = 60"
+        }
+      ],
+      "id": 5,
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__field.labels.entidad}",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line+area"
+            }
+          },
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "transparent",
+                "value": 20
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*periodo anterior.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "description": "Denominador de todos los estadísticos. Una curtosis sobre 3 filas se dibuja igual que una sobre 3 000."
+    },
+    {
+      "type": "timeseries",
+      "title": "${estadistico:text}",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 0,
+          "rawSql": "WITH toDateTime64($__fromTime, 3) AS t0, toDateTime64($__toTime, 3) AS t1,\n     ${W:raw} AS W, ${K:raw} AS K, 1500 AS MAXP,\n     intDiv(W, K) AS s0,\n     toUInt32(dateDiff('second', t0, t1)) AS rango,\n     if(intDiv(rango, s0) <= MAXP, s0, W * toUInt32(ceil(rango / (MAXP * W)))) AS s,\n     if(s = s0, K, 1) AS kk,\n     0 AS desfase\nSELECT ventana_ini + toIntervalSecond(W) AS time, entidad, valor FROM (\n  SELECT zona || '/' || (${gran:raw}) || '' AS entidad,\n         toStartOfInterval(event_timestamp + toIntervalSecond(desfase), toIntervalSecond(s))\n           - toIntervalSecond(d * s) AS ventana_ini,\n         toFloat64(${estadistico:raw}) AS valor\n  FROM banco.trazas ARRAY JOIN range(kk) AS d\n  WHERE desfase >= 0 AND zona IN (${zona:singlequote})\n    AND (${gran:raw}) IN (${entidad:singlequote})\n    AND event_timestamp >= t0 - toIntervalSecond(W + desfase)\n    AND event_timestamp <  t1 - toIntervalSecond(desfase)\n    AND event_timestamp + toIntervalSecond(desfase) < ventana_ini + toIntervalSecond(W)\n  GROUP BY zona, entidad, ventana_ini\n  HAVING ventana_ini + toIntervalSecond(W) > t0 AND ventana_ini + toIntervalSecond(W) <= t1\n)\nORDER BY time\nSETTINGS max_execution_time = 60"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 0,
+          "rawSql": "WITH toDateTime64($__fromTime, 3) AS t0, toDateTime64($__toTime, 3) AS t1,\n     ${W:raw} AS W, ${K:raw} AS K, 1500 AS MAXP,\n     intDiv(W, K) AS s0,\n     toUInt32(dateDiff('second', t0, t1)) AS rango,\n     if(intDiv(rango, s0) <= MAXP, s0, W * toUInt32(ceil(rango / (MAXP * W)))) AS s,\n     if(s = s0, K, 1) AS kk,\n     ${comparar:raw} AS desfase\nSELECT ventana_ini + toIntervalSecond(W) AS time, entidad, valor FROM (\n  SELECT zona || '/' || (${gran:raw}) || ' · periodo anterior' AS entidad,\n         toStartOfInterval(event_timestamp + toIntervalSecond(desfase), toIntervalSecond(s))\n           - toIntervalSecond(d * s) AS ventana_ini,\n         toFloat64(${estadistico:raw}) AS valor\n  FROM banco.trazas ARRAY JOIN range(kk) AS d\n  WHERE desfase >= 0 AND zona IN (${zona:singlequote})\n    AND (${gran:raw}) IN (${entidad:singlequote})\n    AND event_timestamp >= t0 - toIntervalSecond(W + desfase)\n    AND event_timestamp <  t1 - toIntervalSecond(desfase)\n    AND event_timestamp + toIntervalSecond(desfase) < ventana_ini + toIntervalSecond(W)\n  GROUP BY zona, entidad, ventana_ini\n  HAVING ventana_ini + toIntervalSecond(W) > t0 AND ventana_ini + toIntervalSecond(W) <= t1\n)\nORDER BY time\nSETTINGS max_execution_time = 60"
+        }
+      ],
+      "id": 6,
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__field.labels.entidad}",
+          "custom": {
+            "lineWidth": 1,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*periodo anterior.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    6,
+                    4
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "repeat": "estadistico",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "description": "Expresión exacta de tools/ventaneo/catalogo.py: el mismo número que ventanear.py escribiría en banco.series."
+    }
+  ]
+}

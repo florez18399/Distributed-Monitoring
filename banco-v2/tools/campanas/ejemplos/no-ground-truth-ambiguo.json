@@ -1,0 +1,14 @@
+{
+  "campana": "no-ground-truth-ambiguo",
+  "descripcion": "Dos eventos sobre el MISMO nodo, solapados, con etiquetas distintas. Las ventanas del solape no tienen ground truth y Fase 7 no puede puntuar nada sobre ellas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-a", "objetivo": { "nodo": "pricing-api" }, "mecanismo": "saturacion",
+      "actuador": "endpoint-admin", "perfil": { "inicio_s": 0, "meseta_s": 1200 },
+      "parametros": { "carga.media": { "a": 9.0 } }, "etiqueta": "anomalia" },
+    { "id": "ev-b", "objetivo": { "nodo": "pricing-api" }, "mecanismo": "presion-memoria",
+      "actuador": "chaos-mesh", "perfil": { "inicio_s": 600, "meseta_s": 1200 },
+      "parametros": { "memoria.residente_mb": { "a": 64 } }, "etiqueta": "cambio-de-regimen" }
+  ]
+}

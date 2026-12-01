@@ -1,0 +1,752 @@
+{
+  "uid": "banco-6-3-series-fase5",
+  "title": "6.3 · Series de Fase 5",
+  "description": "Inspector de los datasets que produce ventanear.py. Mira banco.series, no banco.trazas: es lo que consumiran los modelos de Fase 7, no lo que hace el banco ahora.",
+  "tags": [
+    "banco",
+    "fase6",
+    "fase5",
+    "dataset"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "dataset",
+        "label": "Dataset",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-uid"
+        },
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "query": {
+          "refId": "dataset",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT dataset_id FROM banco.datasets ORDER BY creado DESC"
+        },
+        "current": {},
+        "options": []
+      },
+      {
+        "name": "estadistico",
+        "label": "Estadistico",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse-uid"
+        },
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false,
+        "query": {
+          "refId": "estadistico",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT DISTINCT estadistico FROM banco.series WHERE dataset_id = '$dataset' ORDER BY estadistico"
+        },
+        "current": {},
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Arquitectura",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT any(zona) AS v FROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 1,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Granularidad",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 4,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT toString(any(granularidad)) AS v FROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 2,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Ventana W",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT any(ventana_seg) AS v FROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 3,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Stride s",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT any(stride_seg) AS v FROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 4,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Solape W/s",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT round(any(ventana_seg) / any(stride_seg), 1) AS v FROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 5,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Particion",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT any(particion) AS v FROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 6,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Rango del dataset — ajusta aqui el selector de tiempo",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 12,
+        "x": 0,
+        "y": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT concat(formatDateTime(any(rango_ini), '%Y-%m-%d %H:%M'), '   ->   ',\n              formatDateTime(any(rango_fin), '%Y-%m-%d %H:%M')) AS rango\nFROM banco.datasets WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 7,
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value",
+        "colorMode": "none",
+        "graphMode": "none"
+      },
+      "description": "Las series de este panel viven en este rango. Si los paneles de abajo salen vacios es que el selector de tiempo de Grafana no lo cubre — no que el dataset este mal."
+    },
+    {
+      "type": "stat",
+      "title": "Entidades",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 12,
+        "y": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT uniqExact(entidad) AS v FROM banco.series WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 8,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Ventanas",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 16,
+        "y": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT uniqExact(ventana_ini) AS v FROM banco.series WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 9,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Estadisticos",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 20,
+        "y": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT uniqExact(estadistico) AS v FROM banco.series WHERE dataset_id = '$dataset'"
+        }
+      ],
+      "id": 10,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto",
+        "colorMode": "none",
+        "graphMode": "none"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "$estadistico — una serie por entidad",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT ventana_ini AS time, entidad, valor\nFROM banco.series\nWHERE dataset_id = '$dataset' AND estadistico = '$estadistico' AND NOT isNaN(valor)\nORDER BY time"
+        }
+      ],
+      "id": 11,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": null,
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "description": "Esto es literalmente lo que consumira un modelo de Fase 7: una matriz entidad x tiempo para un estadistico. Las NaN se excluyen aqui y se cuentan en el panel de abajo — dibujarlas como ceros seria inventar dato."
+    },
+    {
+      "type": "timeseries",
+      "title": "Adecuacion de muestreo — n_filas por ventana (T-038 / D-B)",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 1,
+          "rawSql": "SELECT ventana_ini AS time, entidad, valor\nFROM banco.series\nWHERE dataset_id = '$dataset' AND estadistico = 'n_filas'\nORDER BY time"
+        }
+      ],
+      "id": 12,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 20
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "description": "La linea en 20 es el criterio de T-038. D-B lo dejo condicionado a la fase del ciclo: por debajo en el valle NO es un defecto de muestreo, es el fenomeno — un sistema real tampoco tiene trafico de madrugada, y el valle es justo donde los detectores producen falsos positivos."
+    },
+    {
+      "type": "table",
+      "title": "p05 de n_filas por entidad — el numero que T-038 exige",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT entidad,\n       round(quantileExact(0.05)(valor)) AS \"p05\",\n       round(quantileExact(0.50)(valor)) AS \"mediana\",\n       round(quantileExact(0.95)(valor)) AS \"p95\",\n       min(valor)                        AS \"minimo\",\n       countIf(valor < 20)               AS \"ventanas < 20\",\n       round(100 * countIf(valor < 20) / count(), 1) AS \"% pobres\"\nFROM banco.series\nWHERE dataset_id = '$dataset' AND estadistico = 'n_filas'\nGROUP BY entidad ORDER BY \"p05\" ASC"
+        }
+      ],
+      "id": 13,
+      "description": "Ordenada por p05 ascendente: la primera fila es el servicio mas pobre, que es el que T-038 nombra explicitamente."
+    },
+    {
+      "type": "table",
+      "title": "Cobertura — ventanas sin estadistico definido (NaN)",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT estadistico,\n       count()                                          AS \"ventanas\",\n       countIf(isNaN(valor))                            AS \"NaN\",\n       round(100 * countIf(isNaN(valor)) / count(), 1)  AS \"% NaN\",\n       round(minIf(valor, NOT isNaN(valor)), 3)         AS \"min\",\n       round(avgIf(valor, NOT isNaN(valor)), 3)         AS \"media\",\n       round(maxIf(valor, NOT isNaN(valor)), 3)         AS \"max\"\nFROM banco.series WHERE dataset_id = '$dataset'\nGROUP BY estadistico ORDER BY \"% NaN\" DESC, estadistico"
+        }
+      ],
+      "id": 14,
+      "description": "Un estadistico con 40 %% de NaN no es una columna del dataset: es una columna con huecos, y el modelo tiene que saber que hacer con ellos. Los momentos de orden alto (asimetria, curtosis) son los primeros en caer cuando la ventana tiene pocas muestras."
+    },
+    {
+      "type": "table",
+      "title": "Por entidad — resumen de todos los estadisticos",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT entidad, estadistico,\n       round(avgIf(valor, NOT isNaN(valor)), 3) AS \"media\",\n       round(stddevPopIf(valor, NOT isNaN(valor)), 3) AS \"desv\",\n       round(maxIf(valor, NOT isNaN(valor)), 3) AS \"max\"\nFROM banco.series\nWHERE dataset_id = '$dataset' AND estadistico IN ('tasa_error','tasa_shed','tasa_degradado',\n                             'tasa_4xx','lat_p95','lat_cv','resp_bytes_cv')\nGROUP BY entidad, estadistico ORDER BY entidad, estadistico"
+        }
+      ],
+      "id": 15,
+      "description": "Restringido a los estadisticos que trazan a un mecanismo de Fase 4. Una entidad con media y desviacion 0 en todos ellos no aporta variable dependiente al experimento."
+    },
+    {
+      "type": "table",
+      "title": "Todos los datasets — los tres ejes de Fase 5 uno al lado del otro",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse-uid"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse-uid"
+          },
+          "editorType": "sql",
+          "queryType": "table",
+          "format": 2,
+          "rawSql": "SELECT d.dataset_id                                  AS dataset,\n       d.zona                                        AS arq,\n       toString(d.granularidad)                      AS gran,\n       d.ventana_seg                                 AS \"W\",\n       d.stride_seg                                  AS \"s\",\n       d.particion                                   AS particion,\n       d.campana                                     AS campana,\n       uniqExact(s.entidad)                          AS entidades,\n       uniqExact(s.ventana_ini)                      AS ventanas,\n       count()                                       AS filas,\n       round(100 * countIf(isNaN(s.valor)) / count(), 1) AS \"%% NaN\"\nFROM banco.datasets AS d\nLEFT JOIN banco.series AS s ON s.dataset_id = d.dataset_id\nGROUP BY dataset, arq, gran, \"W\", \"s\", particion, campana\nORDER BY dataset"
+        }
+      ],
+      "id": 16,
+      "description": "`campana` vacio = dataset EXPLORATORIO, sin ground truth declarado (T-210). Los ocho primeros lo son, y ademas son anteriores a la frontera E-17, asi que no deben cruzarse con los posteriores."
+    }
+  ]
+}

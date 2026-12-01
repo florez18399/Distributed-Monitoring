@@ -13,7 +13,7 @@
 6. **`Arch_Diagram.md` está razonablemente al día** (nombres `catalog-api`/`orders-api`/etc. coinciden con el código actual) — a diferencia de `lastsession.md`, que describe una topología obsoleta de 2 apps por zona (`app1`/`app2`) y solo 2 zonas.
 7. **Envoy v1.35.3 está desplegado y soporta nativamente `envoy.filters.http.fault`** (delay/abort) — no explotado hoy, pero confirmado disponible como mecanismo directo para Fase 4, sin necesitar un sidecar adicional.
 
-## 2. Qué NO garantiza (hallazgos nuevos de esta auditoría, no solo lo ya diagnosticado en `README.md §1` del plan)
+## 2. Qué NO garantiza (hallazgos nuevos de esta auditoría, no solo lo ya diagnosticado en `historico/README-plan-v0.11-diagnostico-y-rondas-de-decision.md §1` del plan)
 
 ### 2.1 — Duplicación de datos en HDFS/Trino tras un reinicio del stream (hallazgo crítico, nuevo)
 

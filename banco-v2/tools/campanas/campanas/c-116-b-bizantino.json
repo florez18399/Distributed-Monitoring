@@ -1,0 +1,44 @@
+{
+  "campana": "c-116-b-bizantino",
+  "descripcion": "Grupo C·19 [Lamport-1982]: 200 con longitud coherente y un campo alterado. El UNICO que ningun estadistico ve — objetivo por rol `cuello` = `pricing-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "pricing-api"
+      },
+      "mecanismo": "bizantino",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "bizantino",
+      "objetivo": {
+        "nodo": "pricing-api"
+      },
+      "mecanismo": "bizantino",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo C·19 [Lamport-1982]: 200 con longitud coherente y un campo alterado. El UNICO que ningun estadistico ve",
+      "parametros": {
+        "bizantino.pct": {
+          "a": 5
+        }
+      }
+    }
+  ]
+}

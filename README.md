@@ -39,8 +39,13 @@ banco-v2/          activo
     arquitecturas/     manifiestos declarativos: arq-a.json, arq-b.json
     charts/            chart de Helm parametrizado por manifiesto
     base/              piso global: gateway, Kafka, ClickHouse, Grafana
-    scripts/           desplegar · destruir · verificar-e2e · importar-imagenes
-  tools/banco-metrics/ instrumentación del host y modelo de capacidad
+    paneles/           dashboards de Fase 6 (generados, no editados a mano)
+    scripts/           desplegar · destruir · verificar-e2e · importar-imagenes · preparar-host
+  tools/
+    banco-metrics/     instrumentación del host y modelo de capacidad
+    ventaneo/          Fase 5: traza -> serie temporal (catálogo + job)
+    paneles/           Fase 6: generador de los dashboards
+    campanas/          Fase 2/4: esquema de campaña de fallos + validador (T-210)
   capa-datos/          bakeoff de motores de almacenamiento (histórico)
 docs/plan-trabajo/ el plan, 8 fases, con bitácora y artefactos
 ```
@@ -95,14 +100,18 @@ traductor de manifiestos rechaza `scenario` con un error explícito.
 
 Seis mecanismos producen error:
 
-| | mecanismo | señal observable |
-|---|---|---|
-| A | shedding por saturación | `503` + cabecera `X-Shed` |
-| B | timeout por arista | el llamador ve fallar la dependencia |
-| C | deadline propio de la petición | `503` con `transcurrido_ms` |
-| D | política de propagación | `estricta` → 503 · `parcial` → **200 degradado** |
-| E | residente de memoria | presión contra `limits.memory` |
-| — | 4xx del cliente | peticiones malformadas del generador |
+| | mecanismo | señal observable | `causa_error` |
+|---|---|---|---|
+| A | shedding por saturación | `503` + cabecera `X-Shed` | `shed` |
+| B | timeout por arista | el llamador ve fallar la dependencia | (en el llamador) |
+| C | deadline propio de la petición | `503` con `transcurrido_ms` | `deadline` |
+| D | política de propagación | `estricta` → 503 · `parcial` → **200 degradado** | `dependencia` · `degradado` |
+| E | residente de memoria | presión contra `limits.memory` | — |
+| — | 4xx del cliente | peticiones malformadas del generador | — |
+
+Los tres primeros producen **el mismo código de estado**. La columna `causa_error` —19ª de
+`banco.trazas`, añadida el 2026-09-09— es lo único que los separa: sin ella, saturación,
+lentitud propia y propagación son el mismo dato, y el *ground truth* de Fase 4 es ambiguo.
 
 El mecanismo D es el más interesante para la tesis: un servicio con política `parcial` cuya
 dependencia falla responde **200 OK con un cuerpo pequeño**. El código de estado no delata
@@ -110,10 +119,12 @@ nada. Es una *falla gris* real, y es la clase de anomalía que separa a los mode
 
 ### El ciclo diario
 
-`TIME_ACCELERATION=300` — 300 s de reloj por hora simulada, así que **un día simulado dura
-2 h**. El volumen recorre dos órdenes de magnitud entre el valle y el pico, y la tasa de error
-sube y baja con él: nace de la cola de la distribución de carga chocando contra el umbral, no
-de una constante.
+### El ciclo diario y el semanal
+
+`TIME_ACCELERATION=150` — 150 s de reloj por hora simulada: **un día simulado dura 1 h y una
+semana 7 h**. El volumen recorre dos órdenes de magnitud entre el valle y el pico, y la tasa de
+error sube y baja con él: nace de la cola de la distribución de carga chocando contra el umbral,
+no de una constante.
 
 ```
   20:15    84 filas   0 %      p95  195 ms   ← madrugada
@@ -121,8 +132,13 @@ de una constante.
   22:10   102         0 %            216     ← noche
 ```
 
-**No hay ciclo semanal todavía** (`DAILY_CURVE` es `% 24`). Es la tarea T-213 y bloquea las
-escalas «jornada» y «semana» del ventaneo de Fase 5.
+El reloj **no envuelve en 24 h**: se descompone en `(día_de_la_semana, hora)`. El fin de semana
+no es el laborable escalado — tiene curva propia, arranca más tarde, pierde el pico de mediodía
+de oficina y su máximo se desplaza a las 18 h, al 60 % del nivel laborable. El cambio de
+**forma** es deliberado: un factor multiplicativo por día solo cambia el nivel, y es el cambio de
+forma lo que separa a los modelos. Un detector que aprenda solo el ciclo diario debe fallar el
+sábado — la clase de falso positivo estacional que la tesis quiere distinguir de una anomalía
+real.
 
 ---
 
@@ -131,6 +147,9 @@ escalas «jornada» y «semana» del ventaneo de Fase 5.
 Requiere k3s corriendo, Helm y las imágenes propias construidas en Docker.
 
 ```bash
+# 0. ajustes del host (inotify). Una vez, persistente.
+sudo banco-v2/k8s/scripts/preparar-host.sh
+
 # 1. construir las imágenes propias
 docker build -t generic-app:2.0            banco-v2/apps/generic-app
 docker build -t mock-traffic-generator:2.0 banco-v2/trafico
@@ -142,11 +161,15 @@ sudo banco-v2/k8s/scripts/importar-imagenes.sh generic-app:2.0 mock-traffic-gene
 banco-v2/k8s/scripts/desplegar.sh a b
 
 # 4. verificar de punta a punta
-banco-v2/k8s/scripts/verificar-e2e.sh        # 39 comprobaciones
+banco-v2/k8s/scripts/verificar-e2e.sh        # 73 comprobaciones, 0 fallos
 
 # destruir
 banco-v2/k8s/scripts/destruir.sh
 ```
+
+El paso 2 hay que **repetirlo cada vez que se reconstruye una imagen propia**: `docker build`
+escribe en el almacén de Docker, y k3s usa el suyo. Sin reimportar y reiniciar los pods, el
+cambio de código no llega nunca al clúster — y no da ningún error.
 
 `desplegar.sh` comprueba el presupuesto de RAM **antes** de desplegar y aborta si no cabe. El
 `values-<id>.yaml` se regenera desde el manifiesto en cada despliegue: el manifiesto es la
@@ -163,25 +186,95 @@ kubectl exec -n banco-base deploy/clickhouse -- clickhouse-client -q \
 Tres tablas: `banco.trazas` (una fila por salto), `banco.series` (salida del ventaneo de
 Fase 5) y `banco.datasets` (catálogo de datasets versionados).
 
+### Generar una serie temporal
+
+```bash
+banco-v2/tools/ventaneo/ventanear.py \
+    --zona b --granularidad C --ventana 300 --stride 150 \
+    --desde '2026-09-11 01:35:00' --hasta '2026-09-11 08:35:00'   # 1 semana simulada, corpus limpio
+```
+
+Tres ejes, tres parámetros, ninguno cableado: `--granularidad` (A por servicio · B por endpoint ·
+C por arista), `--estadisticos` (20 en el catálogo, cada uno trazado al mecanismo de Fase 4 que
+lo justifica) y `--ventana/--stride`. Escribe formato largo en `banco.series`, registra el
+dataset en `banco.datasets` e imprime la **adecuación de muestreo** sin que se la pida — un
+dataset cuyo p05 de filas por ventana es 1 se ve exactamente igual que uno bueno hasta que
+alguien calcula una curtosis sobre una muestra de tamaño uno.
+
+### Declarar una campaña de fallos
+
+```bash
+banco-v2/tools/campanas/validar-campana.py --linea-tiempo campana.json
+banco-v2/tools/campanas/validar-campana.py --autotest      # 10 casos, 7 negativos
+```
+
+Una campaña **no es una configuración: es una declaración de *ground truth***. Del mismo
+fichero salen las órdenes que un actuador aplica y las etiquetas con que Fase 5 marca sus
+ventanas — si la etiqueta se escribiera aparte, nada garantizaría que describe lo que de
+verdad pasó.
+
+El validador comprueba dos cosas que el JSON Schema no puede: que el objetivo exista **en esa
+arquitectura** y que el mecanismo, la perilla y el actuador sean compatibles entre sí. Y una
+puramente metodológica — **el solape está permitido** (escenarios mixtos son el objetivo) pero
+**dos etiquetas distintas sobre el mismo objetivo al mismo tiempo no**, porque entonces la
+ventana común no tiene *ground truth*.
+
+`--linea-tiempo` imprime el plan resuelto **en las dos bases de tiempo**, de reloj y simulada.
+Hace falta: con `TIME_ACCELERATION` un `start_s: 300` son 5 minutos de reloj o 2 horas
+simuladas según cómo se lea.
+
+> Ejecutarla todavía no es posible: falta el actuador (T-216). El validador lo dice en cada
+> corrida en vez de fallar al desplegar.
+
+### Ver una arquitectura
+
+**`http://localhost/grafana/`** → admin/admin → carpeta **Banco** →
+*6.1 · Vista general por arquitectura* (el banco en vivo),
+*6.5 · Explorador de estadísticos* (cualquier estadístico del catálogo, con ventana W y solape
+elegibles y comparación con el periodo simulado anterior) o
+*6.3 · Series de Fase 5* (los datasets que consumirán los modelos — son cosas
+distintas, ver `BITÁCORA §24.4` en `docs/plan-trabajo/`). Desde otra máquina de la red local,
+`http://192.168.40.100/grafana/`.
+
+No hace falta levantar nada: Traefik viene con k3s y publica los puertos 80/443 del
+host. El `/grafana/` final **sí** hace falta — Grafana corre con
+`serve_from_sub_path` porque en el diseño vive detrás del gateway, así que la raíz
+no es suya.
+
+**Lo único publicado es Grafana.** El Ingress apunta a `monitoring-grafana` y a nada
+más; `/arq-a/` y `/arq-b/` devuelven 404 desde fuera. No es prudencia genérica:
+cualquier petición que llegue a un Envoy **escribe una fila en `banco.trazas`**, así
+que una puerta de más no sería un problema de seguridad sino contaminación del
+corpus, del tipo que no deja constancia. `verificar-e2e.sh` lo comprueba en las dos
+direcciones. El generador de tráfico tiene que seguir siendo la única fuente.
+
+Si Traefik o el Ingress fallan, queda el túnel como plan B — no depende de ninguno
+de los dos:
+
+```bash
+banco-v2/k8s/scripts/abrir-grafana.sh        # :13000, Ctrl-C para cerrar
+```
+
 ---
 
 ## 4. Estado medido
 
-Verificado el 2026-09-09 sobre 3 días de captura continua sin intervención.
+Verificado el **2026-09-26**, tras el despliegue `2.1`. `verificar-e2e.sh`: **73 comprobaciones, 0 fallos**.
 
 | | |
 |---|---|
-| Comprobaciones de punta a punta | **39 OK, 0 fallos** |
-| Corpus | 2 565 153 filas · 3 días continuos |
-| Ritmo | **~810 000 filas/día** · ~284 000 transacciones/día |
-| Arquitecturas desplegadas | 2 (A cadena lineal, B fan-out/fan-in con estado compartido) |
-| Saltos/transacción | a = **1,73** (predicho 1,736) · b = **3,96** (predicho 4,000) |
-| Tasa de error | 0 % en el valle → **0,81 %** en el pico |
-| Pods | 28 Running · 0 reinicios en la malla |
-| Host | CPU 24 % · memoria 61 % de 15 GiB |
+| Arquitecturas | 2 (A cadena lineal, B fan-out/fan-in con estado compartido), **aisladas**: `NetworkPolicy` + cuota por arquitectura, cruce bloqueado en ambos sentidos |
+| Motor | trabajo real; plazos **anidados** (deadline del llamado < timeout del llamador < deadline del llamador) en las 7 aristas |
+| Línea base | **variabilidad declarada** (ruido suave, factor por día, días atípicos, ciclo estacional), determinista por semilla y registrada en `banco.reloj` |
+| Actuador de campañas | `127.0.0.1:8082` en cada nodo, fuera de Envoy: aplica, restaura y rechaza lo que no es suyo |
+| Campañas | lenguaje, validador, ejecutor y 3 campañas listas — **ninguna ejecutada todavía** |
+| Corpus | régimen vigente desde el 2026-09-26 03:05; lo anterior (13,5 M filas, 756 MiB) **marcado para purga** con `k8s/scripts/purgar-corpus.sh` |
+| Tableros | **6.1** vista general · **6.3** inspector de datasets · **6.5** explorador de estadísticos |
+| Host | `llama-server` ajeno al banco consume CPU: medir con `tools/banco-metrics/banco_metrics.py snapshot` antes de calibrar o inyectar |
 
-El error del modelo analítico de saltos frente a lo medido es de **−0,3 % y −0,9 %** sobre
-medio millón de transacciones: la topología declarada predice la serie que produce.
+Avance por fase (derivado de los checklists con `docs/plan-trabajo/contar-avance.py`, 2026-09-26):
+F1 100 % · F2 69 % · F3 64 % · F4 20 % · F5 54 % · F6 65 % · F7 0 % · F8 0 %. Los dos techos reales
+son **2 arquitecturas de 4** y **0 anomalías inyectadas**.
 
 ### Versiones fijadas
 
@@ -200,14 +293,9 @@ por fase y lo que falta en cada una está en **`docs/plan-trabajo/14-evaluacion-
 Las decisiones abiertas, los errores conocidos y las mejoras propuestas, en
 **`docs/plan-trabajo/15-registro-abierto.md`**.
 
-Tres cosas hay que cerrar **antes** de la captura definitiva, porque las tres cambian la forma
-de lo que se captura:
-
-1. **T-038** — repartir la presión. Hoy un solo nodo (`pricing-api`) concentra toda la señal
-   de error y los otros siete tienen cero.
-2. **T-213** — el ciclo semanal, que hoy no existe.
-3. **Cardinalidad de `endpoint`** — 9 196 de 9 212 valores distintos son paths malformados
-   irrepetibles. Rompe la granularidad por endpoint de Fase 5.
+Lo siguiente, en orden: purgar el corpus anterior al 2026-09-26; medir el primer pico laborable
+(calibración de `payments-api`); correr las tres campañas; y después el tablero 6.2 sobre el *ground
+truth*, las arquitecturas C y D, y Prometheus. Detalle en `ESTADO-ACTUAL.md §4`.
 
 ---
 

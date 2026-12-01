@@ -1,0 +1,12 @@
+{
+  "campana": "no-drift-que-revierte",
+  "descripcion": "Un drift que vuelve solo a su valor anterior no es un drift: es una anomalia reversible con otro nombre. La distincion importa porque cambia lo que se espera del detector.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-1", "objetivo": { "nodo": "orders-api" }, "mecanismo": "configuration-drift",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 0, "subida_s": 60, "meseta_s": 900, "bajada_s": 60 },
+      "parametros": { "umbral.en_vuelo": { "a": 4 } }, "etiqueta": "cambio-de-regimen" }
+  ]
+}

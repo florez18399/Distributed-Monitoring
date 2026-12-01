@@ -1,0 +1,50 @@
+{
+  "campana": "c-102-b-timeout-arista",
+  "descripcion": "Grupo A·5 omission vista desde el llamado: status 0 y flags DC. La INVERSION del anidamiento (timeout < deadline del llamado) ES el mecanismo del fallo (E-21), no un error de la campana — objetivo por rol `arista` = `inventory-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "arista": {
+          "de": "edge-api",
+          "a": "inventory-api"
+        }
+      },
+      "mecanismo": "timeout-arista",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "timeout-arista",
+      "objetivo": {
+        "arista": {
+          "de": "edge-api",
+          "a": "inventory-api"
+        }
+      },
+      "mecanismo": "timeout-arista",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo A·5 omission vista desde el llamado: status 0 y flags DC. La INVERSION del anidamiento (timeout < deadline del llamado) ES el mecanismo del fallo (E-21), no un error de la campana",
+      "parametros": {
+        "arista.timeout_ms": {
+          "a": 250
+        }
+      }
+    }
+  ]
+}

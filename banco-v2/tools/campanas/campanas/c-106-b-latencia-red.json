@@ -1,0 +1,47 @@
+{
+  "campana": "c-106-b-latencia-red",
+  "descripcion": "Grupo B·7 timing fault de red. Mirar al LLAMADOR: el delay actua sobre eth0, no sobre localhost — objetivo por rol `hoja` = `ledger-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "ledger-api"
+      },
+      "mecanismo": "latencia-red",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "latencia-red",
+      "objetivo": {
+        "nodo": "ledger-api"
+      },
+      "mecanismo": "latencia-red",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo B·7 timing fault de red. Mirar al LLAMADOR: el delay actua sobre eth0, no sobre localhost",
+      "parametros": {
+        "red.latencia_ms": {
+          "a": 120
+        },
+        "red.jitter_ms": {
+          "a": 30
+        }
+      }
+    }
+  ]
+}

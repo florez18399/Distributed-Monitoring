@@ -1,0 +1,44 @@
+{
+  "campana": "c-112-b-desfase-reloj",
+  "descripcion": "Grupo B·15 TimeChaos. SOLO detectable desde E-35: con resolucion de 1 s un desfase sub-segundo era invisible — objetivo por rol `intermedio` = `inventory-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "inventory-api"
+      },
+      "mecanismo": "desfase-reloj",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "desfase-reloj",
+      "objetivo": {
+        "nodo": "inventory-api"
+      },
+      "mecanismo": "desfase-reloj",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo B·15 TimeChaos. SOLO detectable desde E-35: con resolucion de 1 s un desfase sub-segundo era invisible",
+      "parametros": {
+        "reloj.desfase_ms": {
+          "a": 150
+        }
+      }
+    }
+  ]
+}

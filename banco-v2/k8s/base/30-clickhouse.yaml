@@ -103,7 +103,27 @@ data:
       consumer_type     LowCardinality(String),
       source_zone       LowCardinality(String),
       source_service    String,
-      zona              LowCardinality(String)
+      zona              LowCardinality(String),
+      -- E-2 (2026-09-09). La 19a columna. Sin ella los tres mecanismos que
+      -- producen 503 son el mismo dato, y la falla gris del mecanismo D (200 con
+      -- cuerpo recortado) no es distinguible de una respuesta sana salvo por un
+      -- umbral sobre resp_body_size. Es la que hace calculable el estadistico de
+      -- omision del Eje 2 y la que da el ground truth por mecanismo a Fase 4.
+      -- Valores: '' (normal) | shed | deadline | dependencia | degradado | interno.
+      causa_error       LowCardinality(String),
+      -- E-17b. La contraparte de la anterior para los 503 que NO son del motor.
+      -- `causa_error` sale de una cabecera que emite la app; si la app nunca
+      -- respondio, no hay cabecera. RESPONSE_FLAGS de Envoy cubre exactamente
+      -- ese hueco: UF (upstream caido), UT (timeout de Envoy), UO (circuito
+      -- abierto), NR (sin ruta), DC (el cliente corto). '' = Envoy no intervino.
+      -- Las dos juntas particionan el 503: o lo explica el motor, o lo explica
+      -- Envoy. Un 503 sin ninguna de las dos es un defecto del instrumento.
+      --
+      -- VA LA ULTIMA a proposito: las vistas materializadas con clausula TO
+      -- insertan por POSICION, asi que el orden de esta tabla y el del SELECT de
+      -- banco.mv_<id> tienen que coincidir columna a columna. Toda columna nueva
+      -- se anade AQUI, al final, y al final del SELECT.
+      flags_envoy       LowCardinality(String)
     )
     ENGINE = MergeTree
     -- La zona encabeza la clave de particion, no solo la de orden. Con
@@ -171,6 +191,63 @@ data:
     )
     ENGINE = ReplacingMergeTree(creado)
     ORDER BY dataset_id;
+
+    -- =====================================================================
+    -- 2026-09-15. Dos tablas mas. Tambien las crea quien las escribe (el
+    -- generador y ejecutar-campana.py) con IF NOT EXISTS: este fichero solo
+    -- corre sobre un ClickHouse VACIO.
+    --
+    -- banco.reloj (E-25): el reloj simulado y la variabilidad declarada de la
+    -- linea base, por arquitectura, cada 5 s. Covariable, nunca etiqueta.
+    CREATE TABLE IF NOT EXISTS banco.reloj
+    (
+      ts             DateTime64(3),
+      zona           LowCardinality(String),
+      semilla        UInt64,
+      semana_sim     UInt32,
+      dia_semana     UInt8,
+      hora_sim       Float32,
+      curva          LowCardinality(String),
+      m_curva        Float32,
+      f_suave_global Float32,
+      f_suave_zona   Float32,
+      f_dia          Float32,
+      f_estacional   Float32,
+      atipico        LowCardinality(String),
+      m_efectivo     Float32,
+      pool           UInt16,
+      evento         LowCardinality(String)
+    )
+    ENGINE = MergeTree
+    PARTITION BY toYYYYMMDD(ts)
+    ORDER BY (zona, ts)
+    TTL toDateTime(ts) + INTERVAL 400 DAY;
+
+    -- banco.campanas (T-215/T-216): el ground truth de cada evento inyectado,
+    -- con su instante REAL de inicio y fin. Solo las filas 'hecho' etiquetan.
+    CREATE TABLE IF NOT EXISTS banco.campanas
+    (
+      campana       String,
+      evento        String,
+      repeticion    UInt16,
+      zona          LowCardinality(String),
+      objetivo_tipo LowCardinality(String),
+      objetivo      String,
+      mecanismo     LowCardinality(String),
+      actuador      LowCardinality(String),
+      etiqueta      LowCardinality(String),
+      intensidad    Float32,
+      parametros    String,
+      ini_plan      DateTime64(3),
+      fin_plan      DateTime64(3),
+      ini_real      DateTime64(3),
+      fin_real      Nullable(DateTime64(3)),
+      estado        LowCardinality(String),
+      detalle       String,
+      version       UInt64
+    )
+    ENGINE = ReplacingMergeTree(version)
+    ORDER BY (zona, campana, evento, repeticion);
 ---
 apiVersion: v1
 kind: Service
@@ -217,7 +294,12 @@ spec:
           # (T-033): el pico real seguia clipado por el limite viejo, asi que no
           # se puede derivar todavia por la politica de §5.
           resources:
-            requests: { memory: "384Mi", cpu: "20m" }
+            # cpu (2026-10-11): el 20m anterior era nominal, nunca derivado.
+            # Medido del cgroup sobre 7,0 dias: 32 628 s de CPU = 54m de media.
+            # pico/media del banco = 1,63x -> pico 88m. Se pide 150m porque una
+            # campana anade volumen de escritura y con el las fusiones de fondo,
+            # que no escalan con el trafico. Sin limits.cpu: puede desbordar.
+            requests: { memory: "384Mi", cpu: "150m" }
             limits:   { memory: "1792Mi" }
           readinessProbe:
             httpGet: { path: /ping, port: 8123 }

@@ -1,0 +1,26 @@
+{
+  "campana": "c-012-b-fail-slow-ledger",
+  "descripcion": "Primera inyeccion por el actuador nativo (T-216): fail-slow gradual [Gunawi-2018] en ledger-api, el nodo de fan-in de B. La carga por peticion sube por rampa x4 en 15 min y se sostiene 10 min: el trabajo crece DESDE DENTRO del servicio, frente a la contencion externa de c-010 (D-H). Observable: cuanto tarda cada modelo en detectarlo. Requiere la imagen generic-app con el listener :8082.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": { "nodo": "ledger-api" },
+      "mecanismo": "fail-slow",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 0, "meseta_s": 540 },
+      "etiqueta": "normal"
+    },
+    {
+      "id": "rampa-carga",
+      "objetivo": { "nodo": "ledger-api" },
+      "mecanismo": "fail-slow",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 600, "subida_s": 900, "meseta_s": 600 },
+      "parametros": { "carga.media": { "factor": 4.0 } },
+      "etiqueta": "degradacion"
+    }
+  ]
+}

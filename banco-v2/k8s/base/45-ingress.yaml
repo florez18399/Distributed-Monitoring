@@ -1,0 +1,54 @@
+# =============================================================================
+# INGRESS — la UNICA puerta del banco hacia fuera
+# =============================================================================
+# k3s trae Traefik ya corriendo, con un Service LoadBalancer cuyo svclb publica
+# los puertos 80 y 443 del HOST (hostPort via iptables: `ss -ltn` no los ve,
+# pero responden). Hasta el 2026-09-11 no habia ni un solo Ingress declarado, asi
+# que Traefik devolvia 404 a todo y a Grafana solo se llegaba por `port-forward`.
+#
+# SE PUBLICA GRAFANA Y NADA MAS, Y ESO ES LO IMPORTANTE.
+#
+# La tentacion natural era publicar `main-api-gateway`, que ya tiene su
+# `location /grafana/` resuelto. Seria un error: ese mismo gateway enruta
+# `/arq-a/` y `/arq-b/` hacia las mallas. Publicarlo pondria las arquitecturas al
+# alcance de cualquiera en la red, y CUALQUIER peticion que llegue a un Envoy
+# escribe una fila en `banco.trazas`. Es decir: convertiria el corpus —el objeto
+# de estudio de la tesis— en algo que un navegador despistado, un escaner de red
+# o una pestaña olvidada puede contaminar sin dejar constancia de que lo hizo.
+#
+# El generador de trafico tiene que seguir siendo la UNICA fuente de trazas. Por
+# eso aqui el backend es `monitoring-grafana` directamente: Grafana solo LEE de
+# ClickHouse, no toca la cadena de captura.
+#
+# Sin `host:`, asi que responde con cualquier cabecera Host — tanto
+# `http://localhost/grafana/` desde esta maquina como
+# `http://192.168.40.100/grafana/` desde la red local.
+#
+# CONSECUENCIA QUE HAY QUE SABER: esto pone Grafana (admin/admin) al alcance de
+# toda la red local, cosa que antes no ocurria. En una red domestica o de
+# laboratorio es aceptable; si el banco se lleva a una red compartida, hay que
+# cambiar la contrasena o anadir un `Middleware` de Traefik con `ipAllowList`.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: banco-base
+  annotations:
+    # Solo HTTP. El banco no tiene certificados y no hay nada que cifrar que no
+    # sea ya publico dentro de la maquina.
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          # Prefijo SIN reescritura, a proposito. Grafana corre con
+          # GF_SERVER_SERVE_FROM_SUB_PATH=true y espera recibir el `/grafana`
+          # tal cual: si Traefik lo quitara, Grafana generaria sus enlaces
+          # internos contra la raiz y la pagina cargaria sin CSS ni JS.
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: monitoring-grafana
+                port: { number: 3000 }

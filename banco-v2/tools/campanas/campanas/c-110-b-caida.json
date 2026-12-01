@@ -1,0 +1,39 @@
+{
+  "campana": "c-110-b-caida",
+  "descripcion": "Grupo B·12 fail-stop. Falsador: sin hueco de filas no murio. NO confundir con un reinicio de Fluent Bit (E-7) — objetivo por rol `hoja` = `ledger-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "ledger-api"
+      },
+      "mecanismo": "caida",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "caida",
+      "objetivo": {
+        "nodo": "ledger-api"
+      },
+      "mecanismo": "caida",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo B·12 fail-stop. Falsador: sin hueco de filas no murio. NO confundir con un reinicio de Fluent Bit (E-7)"
+    }
+  ]
+}

@@ -1,0 +1,359 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://banco.local/esquema/campana-1.0.json",
+ "title": "Descriptor de campana de fallos — Fase 2 §2.4 (T-210)",
+ "description": [
+  "Reescritura del descriptor de 03-fase2 §2.4 en el vocabulario del banco v2.",
+  "El original hablaba v1 ('zone', 'service', 'fault', 'scenario') y ninguno de",
+  "esos cuatro terminos existe hoy.",
+  "",
+  "QUE ES UNA CAMPANA. No es una configuracion: es una DECLARACION DE GROUND",
+  "TRUTH. De aqui salen a la vez (1) las ordenes que un actuador aplica al banco",
+  "y (2) las etiquetas con las que Fase 5 marca sus ventanas y Fase 7 evalua. Que",
+  "las dos cosas vengan del MISMO fichero es el punto: si la etiqueta se escribiera",
+  "aparte, nada garantizaria que describe lo que de verdad paso.",
+  "",
+  "LO QUE UNA CAMPANA NO HACE. No define el trafico —eso es el generador— ni el",
+  "punto de operacion normal —eso es el manifiesto de arquitectura. Una campana",
+  "solo declara DESVIACIONES contra esa linea base, acotadas en el tiempo."
+ ],
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "campana",
+  "arquitectura",
+  "base_tiempo",
+  "eventos"
+ ],
+ "properties": {
+  "campana": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9-]{2,63}$",
+   "description": "Identificador estable. Viaja a banco.datasets.campana y a banco.resultados (D-J), asi que es la clave de union entre lo inyectado y lo medido."
+  },
+  "descripcion": {
+   "type": "string",
+   "maxLength": 2000
+  },
+  "arquitectura": {
+   "type": "string",
+   "pattern": "^[a-z]$",
+   "description": "Id de zona: 'a', 'b', ... Debe existir un k8s/arquitecturas/arq-<id>.json. Una campana NO puede abarcar dos arquitecturas: D-I las declara completamente aisladas."
+  },
+  "base_tiempo": {
+   "enum": [
+    "reloj",
+    "simulado"
+   ],
+   "description": [
+    "LA DECISION QUE EL DESCRIPTOR ORIGINAL NO TOMABA, y que D-C volvio",
+    "obligatoria. Con TIME_ACCELERATION=150 un 'start_s: 300' significa 5",
+    "minutos de reloj o 12,5 HORAS simuladas segun como se lea: un factor 150",
+    "de ambiguedad sobre la duracion de la anomalia.",
+    "  reloj    — segundos de pared. Lo que un actuador (Chaos Mesh, cron) sabe",
+    "             ejecutar directamente.",
+    "  simulado — segundos del reloj del generador. Lo que hay que usar para",
+    "             decir 'esta anomalia dura tres jornadas laborales'.",
+    "El validador convierte y reporta las dos, para que nadie se equivoque."
+   ]
+  },
+  "aceleracion": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "default": 150,
+   "description": "TIME_ACCELERATION vigente. Solo se usa para convertir entre las dos bases; se declara aqui para que la campana sea reproducible aunque el banco cambie de aceleracion despues."
+  },
+  "t0": {
+   "type": "string",
+   "format": "date-time",
+   "description": "Instante absoluto del origen. Opcional: si falta, los tiempos son relativos al lanzamiento y el validador no puede comprobar solapes con otras campanas ya corridas."
+  },
+  "eventos": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 64,
+   "items": {
+    "$ref": "#/$defs/evento"
+   }
+  }
+ },
+ "$defs": {
+  "evento": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "id",
+    "objetivo",
+    "mecanismo",
+    "actuador",
+    "perfil",
+    "etiqueta"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "objetivo": {
+     "$ref": "#/$defs/objetivo"
+    },
+    "mecanismo": {
+     "enum": [
+      "saturacion",
+      "deadline-propio",
+      "timeout-arista",
+      "propagacion",
+      "presion-memoria",
+      "malformadas",
+      "fail-slow",
+      "configuration-drift",
+      "caida",
+      "latencia-red",
+      "perdida-red",
+      "cola-pesada",
+      "fallo-por-endpoint",
+      "vecino-ruidoso",
+      "desfase-reloj",
+      "cambio-de-nivel",
+      "bizantino"
+     ],
+     "description": [
+      "VOCABULARIO CERRADO, y cerrado a proposito: cada valor tiene que",
+      "corresponder a algo que el banco SABE HACER HOY. Un enum abierto deja",
+      "declarar campanas irrealizables que solo fallan en ejecucion.",
+      "  saturacion          mecanismo A — empuja al nodo mas alla de su codo",
+      "  deadline-propio     mecanismo C — aprieta umbral.deadline_ms",
+      "  timeout-arista      mecanismo B — aprieta el timeout_ms de UNA arista",
+      "  propagacion         mecanismo D — cambia estricta|parcial|tolerante",
+      "  presion-memoria     mecanismo E — sube el conjunto residente",
+      "  malformadas         4xx — sube TASA_MALFORMADAS del generador",
+      "  fail-slow           rampa lenta de carga (D-H: nativa o StressChaos)",
+      "  configuration-drift cambio de parametro que NO se revierte",
+      "  caida               PodChaos: el nodo desaparece",
+      "  latencia-red        L1 — NetworkChaos delay sobre el pod (timing fault) (2026-09-15)",
+      "  perdida-red         L1 — NetworkChaos loss sobre el pod (omission fault) (2026-09-15)",
+      "  cola-pesada         L1 — NetworkChaos delay con jitter >> media: p50 quieto, p99 disparado (2026-10-04)",
+      "  fallo-por-endpoint  L1 — HTTPChaos por path: solo UNA ruta del nodo se degrada (cierra R-1) (2026-10-04)",
+      "  vecino-ruidoso      L2 — StressChaos sobre un VECINO; el objetivo sufre sin fallo propio (2026-10-04)",
+      "  desfase-reloj       L3 — TimeChaos: el reloj del pod se desplaza. Solo detectable desde E-35 (2026-10-04)",
+      "  cambio-de-nivel     L3 — salto sostenido de una perilla, sin rampa (changepoint) (2026-10-04)",
+      "  bizantino           L3 — 200 con Content-Length coherente y un campo alterado (2026-10-04)"
+     ]
+    },
+    "actuador": {
+     "enum": [
+      "endpoint-admin",
+      "chaos-mesh",
+      "manifiesto",
+      "generador"
+     ],
+     "description": [
+      "QUIEN lo realiza. Separado del mecanismo porque varios mecanismos",
+      "admiten mas de un actuador y la eleccion es una variable del",
+      "experimento, no una propiedad del fallo (D-H).",
+      "  endpoint-admin — T-216, en caliente y reversible. Listener 127.0.0.1:8082 del motor (2026-09-15).",
+      "  chaos-mesh     — T-215, CRD aplicado por ejecutar-campana.py (2026-09-15).",
+      "  manifiesto     — redespliegue. Reversible pero NO en caliente: abre",
+      "                   una discontinuidad en el corpus, como E-17.",
+      "  generador      — variable de entorno del generador de trafico."
+     ]
+    },
+    "perfil": {
+     "$ref": "#/$defs/perfil"
+    },
+    "intensidad": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "default": 1,
+     "description": "I(t) de Fase 2 §2.2 en su meseta, normalizada. Multiplica el salto declarado en `parametros`; con parametros ausentes, el actuador elige su escala por defecto."
+    },
+    "parametros": {
+     "type": "object",
+     "minProperties": 1,
+     "additionalProperties": {
+      "$ref": "#/$defs/salto"
+     },
+     "propertyNames": {
+      "enum": [
+       "carga.media",
+       "carga.sigma",
+       "umbral.cpu",
+       "umbral.en_vuelo",
+       "umbral.deadline_ms",
+       "memoria.residente_mb",
+       "red.resp_bytes_media",
+       "politica_dependencia",
+       "arista.timeout_ms",
+       "arista.probability",
+       "generador.tasa_malformadas",
+       "red.latencia_ms",
+       "red.jitter_ms",
+       "red.perdida_pct",
+       "http.path",
+       "http.abort_pct",
+       "http.delay_ms",
+       "reloj.desfase_ms",
+       "stress.cpu_workers",
+       "stress.cpu_load",
+       "bizantino.pct"
+      ],
+      "description": "Cerrado contra las perillas que el motor expone de verdad. Un nombre fuera de esta lista es un error, no una extension."
+     }
+    },
+    "etiqueta": {
+     "enum": [
+      "anomalia",
+      "degradacion",
+      "cambio-de-regimen",
+      "normal"
+     ],
+     "description": [
+      "EL GROUND TRUTH. Lo que Fase 5 escribe en las ventanas cubiertas por",
+      "el evento y contra lo que Fase 7 mide precision y recall.",
+      "  anomalia          puntual y reversible; se espera deteccion",
+      "  degradacion       gradual; se espera deteccion TARDIA, y cuanto tarda",
+      "                    es el observable interesante",
+      "  cambio-de-regimen changepoint: el nuevo estado es el normal a partir",
+      "                    de ahi. Un detector que siga alarmando se equivoca",
+      "  normal            control negativo. Se declara y NO se inyecta nada:",
+      "                    toda deteccion aqui es un falso positivo. Sin",
+      "                    ventanas 'normal' declaradas no hay como medir la",
+      "                    tasa de falsos positivos, que es la mitad de Fase 7."
+     ]
+    },
+    "notas": {
+     "type": "string",
+     "maxLength": 1000
+    }
+   }
+  },
+  "objetivo": {
+   "type": "object",
+   "additionalProperties": false,
+   "oneOf": [
+    {
+     "required": [
+      "nodo"
+     ]
+    },
+    {
+     "required": [
+      "arista"
+     ]
+    }
+   ],
+   "properties": {
+    "nodo": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9-]{1,40}$"
+    },
+    "arista": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "de",
+      "a"
+     ],
+     "properties": {
+      "de": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{1,40}$"
+      },
+      "a": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{1,40}$"
+      }
+     }
+    }
+   }
+  },
+  "perfil": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "inicio_s",
+    "meseta_s"
+   ],
+   "description": "Trapecio. Cubre rampa, escalon (subida=bajada=0) y pulso. `inicio_s` y las tres duraciones van en la unidad que fije `base_tiempo`.",
+   "properties": {
+    "inicio_s": {
+     "type": "number",
+     "minimum": 0
+    },
+    "subida_s": {
+     "type": "number",
+     "minimum": 0,
+     "default": 0
+    },
+    "meseta_s": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "bajada_s": {
+     "type": "number",
+     "minimum": 0,
+     "default": 0
+    },
+    "repetir": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "cada_s",
+      "veces"
+     ],
+     "properties": {
+      "cada_s": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "veces": {
+       "type": "integer",
+       "minimum": 2,
+       "maximum": 1000
+      }
+     }
+    }
+   }
+  },
+  "salto": {
+   "description": "Como cambia una perilla. `de` es opcional: si falta, se toma el valor del manifiesto — y el validador lo rellena, para que la campana resuelta sea autocontenida.",
+   "oneOf": [
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "a"
+     ],
+     "properties": {
+      "de": {
+       "type": [
+        "number",
+        "string"
+       ]
+      },
+      "a": {
+       "type": [
+        "number",
+        "string"
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "factor"
+     ],
+     "properties": {
+      "factor": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      }
+     }
+    }
+   ]
+  }
+ }
+}

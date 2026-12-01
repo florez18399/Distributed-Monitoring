@@ -1,0 +1,28 @@
+{
+  "campana": "c-010-b-contencion-inventory",
+  "descripcion": "Primera inyeccion L2 (T-215). Contencion de CPU por un proceso vecino dentro del contenedor core de inventory-api, un nodo con variable dependiente propia NULA en la linea base: la pregunta es si su efecto se ve aguas arriba (edge-api) y en la dispersion, no en su tasa de error. Precedida de un control negativo del mismo largo sobre el mismo nodo.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": { "nodo": "inventory-api" },
+      "mecanismo": "saturacion",
+      "actuador": "chaos-mesh",
+      "perfil": { "inicio_s": 0, "meseta_s": 600 },
+      "etiqueta": "normal",
+      "notas": "Control negativo: no se inyecta nada. Toda deteccion en esta ventana es un falso positivo."
+    },
+    {
+      "id": "cpu-vecino",
+      "objetivo": { "nodo": "inventory-api" },
+      "mecanismo": "saturacion",
+      "actuador": "chaos-mesh",
+      "perfil": { "inicio_s": 900, "meseta_s": 600 },
+      "intensidad": 0.8,
+      "etiqueta": "anomalia",
+      "notas": "StressChaos cpu load 80 % con 1 worker contra limits.cpu 200m del core. 600 s de reloj = 4 h simuladas: dos ventanas de 300 s caen enteras dentro."
+    }
+  ]
+}

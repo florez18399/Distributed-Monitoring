@@ -23,7 +23,54 @@
     "REAL la latencia base baja de segundos a decenas de milisegundos — un servicio",
     "que tarda 3 s cuesta 3 s de CPU, y eso ya no es gratis como con setTimeout. La",
     "diferencia max(ramas) vs sum(ramas) sigue siendo observable, y de hecho es",
-    "relativamente MAYOR que antes."
+    "relativamente MAYOR que antes.",
+    "",
+    "T-228 / D-2.7 (2026-11-10): LA UNIDAD DE COMPUTO. `UNIDAD_TRABAJO_MS` pasa de",
+    "15 a 10 ms y los `carga.media`/`carga.sigma` de este fichero se multiplicaron",
+    "por 1,5 en el mismo cambio: el trabajo absoluto por peticion NO se mueve, solo",
+    "cambia la unidad en que se declara. Desde ahora 1 unidad = 10 ms de CPU dentro",
+    "del periodo CFS de 100 ms = 100 miliCPU, luego",
+    "  limite(unidades por periodo) = umbral.cpu / 100",
+    "  funcion de servicio(unidades) = carga.media",
+    "y las dos magnitudes son comparables sin convertir. Verificado en vivo contra",
+    "el cgroup: `/sys/fs/cgroup/cpu.max` da `20000 100000` en un nodo de 200m, o sea",
+    "cuota 20 ms y periodo 100 ms exactos. ATENCION A LA REPLICA: la unidad es la de",
+    "este kernel; otro `--cpu-cfs-quota-period` obliga a reescalar `carga.media` y",
+    "`umbral.cpu` a la vez. Los numeros en unidades que aparecen MAS ARRIBA en esta",
+    "descripcion son historicos y estan en la unidad de 15 ms.",
+    "",
+    "T-227 / E-44 / E-58 (2026-11-10): RESERVA DE CPU POR PAPEL, Y CABE EN LA CUOTA.",
+    "Hasta hoy solo `a` y `b` declaraban `umbral.cpu_requests` (50-140m) y los 17",
+    "nodos de `c` y `d` caian a un valor plano de 60m del chart. La reserva es la",
+    "unica dimension donde el aislamiento entre bloques es real (D-I), asi que no",
+    "estaba dimensionada igual en los cuatro. Ahora la regla es la MISMA en las",
+    "cuatro y depende solo del PAPEL declarado del nodo (R-5):",
+    "  entrada 80m · intermedio 70m · hoja 50m · pesado (techo > 200m) 110m",
+    "",
+    "POR QUE ESOS NUMEROS Y NO LOS DE `a`/`b`. El chart impone una ResourceQuota de",
+    "`requests.cpu` de 1200m POR ARQUITECTURA, y la reparten 4 nodos en `a`/`b` y 8",
+    "o 9 en `c`/`d` — mas dos sidecars de 20m por nodo, pasarela, broker y cache. Un",
+    "primer intento con los valores de `a`/`b` (675m y 725m de nucleo) dejo `arq-d` a",
+    "110m del techo, y como un despliegue rodante necesita un pod EXTRA (150m), dos",
+    "deployments se quedaron con `FailedCreate: exceeded quota` y siguieron con los",
+    "pods viejos: siete nodos con la reserva nueva y dos con la vieja, dentro de la",
+    "misma arquitectura. Ver E-58. Con la regla de arriba: nucleo 310/310/590/660m y",
+    "margen de 175m en el caso mas apretado (`arq-d`), por encima de los 150m que",
+    "pide el pod mas grande.",
+    "",
+    "MEDIDO el mismo dia (E-55): el consumo REAL de los contenedores `core` es de",
+    "0,6 a 12,8 miliCPU por nodo, 122m los 25 juntos. Las reservas siguen siendo",
+    "5-10x ese consumo y no se bajan mas: `requests` fija el `cpu.weight` del cgroup,",
+    "o sea el peso relativo frente a ClickHouse, Grafana y los coinquilinos cuando el",
+    "host aprieta, que es justo lo que pasa en una campana de saturacion.",
+    "",
+    "T-225 / T-214a (2026-12-01): PLAZOS POR CUANTIL (D-2.10 eje B = S1, RTA del usuario).",
+    "deadline_ms(n) = cuantil (1 - p) del tiempo de n medido en el pico (10 ms, 5 dias",
+    "simulados tras el reinicio del 2026-11-30) + 1 ms, con N10 como piso: deadline(u) >=",
+    "deadline(v) + 20 ms; timeout_ms(u->v) = deadline(v) + 10 ms. p = 0.404 % en esta",
+    "arquitectura (A1: e2e al pico 1,25 %%). Carga, cuota y en_vuelo SIN TOCAR. Los plazos de",
+    "antes (heredados de Fase 3, sin base empirica) estan en artefactos-fase2/plazos-s1-2026-12-01.md.",
+    "Nodos protegidos por N10 (no fallan solos, aceptado 2026-12-01): ninguno."
   ],
   "gateway": {
     "nombre": "api-gateway",
@@ -34,13 +81,14 @@
       "name": "edge-api",
       "kind": "stateless-service",
       "carga": {
-        "media": 0.9,
-        "sigma": 0.22
+        "media": 1.35,
+        "sigma": 0.33
       },
       "umbral": {
         "cpu": "200m",
         "en_vuelo": 25,
-        "deadline_ms": 4000
+        "deadline_ms": 349,
+        "cpu_requests": "80m"
       },
       "memoria": {
         "residente_mb": 8,
@@ -58,13 +106,14 @@
       "name": "inventory-api",
       "kind": "stateless-service",
       "carga": {
-        "media": 0.8,
-        "sigma": 0.2
+        "media": 1.2,
+        "sigma": 0.3
       },
       "umbral": {
         "cpu": "200m",
         "en_vuelo": 29,
-        "deadline_ms": 4000
+        "deadline_ms": 119,
+        "cpu_requests": "70m"
       },
       "memoria": {
         "residente_mb": 10,
@@ -80,13 +129,14 @@
       "name": "pricing-api",
       "kind": "stateless-service",
       "carga": {
-        "media": 2.5,
-        "sigma": 0.6
+        "media": 3.75,
+        "sigma": 0.9
       },
       "umbral": {
-        "cpu": "150m",
+        "cpu": "350m",
         "en_vuelo": 6,
-        "deadline_ms": 3500
+        "deadline_ms": 287,
+        "cpu_requests": "110m"
       },
       "memoria": {
         "residente_mb": 14,
@@ -102,13 +152,14 @@
       "name": "ledger-api",
       "kind": "stateless-service",
       "carga": {
-        "media": 0.6,
-        "sigma": 0.15
+        "media": 0.9,
+        "sigma": 0.225
       },
       "umbral": {
         "cpu": "200m",
         "en_vuelo": 38,
-        "deadline_ms": 4000
+        "deadline_ms": 65,
+        "cpu_requests": "50m"
       },
       "memoria": {
         "residente_mb": 8,
@@ -133,7 +184,7 @@
       "kind": "sync-http",
       "path": "/inventory-api/products",
       "probability": 1.0,
-      "timeout_ms": 1500
+      "timeout_ms": 129
     },
     {
       "from": "edge-api",
@@ -141,7 +192,7 @@
       "kind": "sync-http",
       "path": "/pricing-api/products",
       "probability": 1.0,
-      "timeout_ms": 3000
+      "timeout_ms": 297
     },
     {
       "from": "inventory-api",
@@ -149,7 +200,7 @@
       "kind": "sync-http",
       "path": "/ledger-api/checkout",
       "probability": 0.6,
-      "timeout_ms": 2000
+      "timeout_ms": 75
     },
     {
       "from": "pricing-api",
@@ -157,7 +208,7 @@
       "kind": "sync-http",
       "path": "/ledger-api/checkout",
       "probability": 0.4,
-      "timeout_ms": 2000
+      "timeout_ms": 75
     },
     {
       "from": "inventory-api",

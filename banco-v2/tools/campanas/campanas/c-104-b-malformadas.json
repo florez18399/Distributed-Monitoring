@@ -1,0 +1,44 @@
+{
+  "campana": "c-104-b-malformadas",
+  "descripcion": "Grupo A·6: sube la tasa de 4xx del generador — objetivo por rol `entrada` = `edge-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "edge-api"
+      },
+      "mecanismo": "malformadas",
+      "actuador": "generador",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "malformadas",
+      "objetivo": {
+        "nodo": "edge-api"
+      },
+      "mecanismo": "malformadas",
+      "actuador": "generador",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo A·6: sube la tasa de 4xx del generador",
+      "parametros": {
+        "generador.tasa_malformadas": {
+          "a": 0.05
+        }
+      }
+    }
+  ]
+}

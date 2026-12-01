@@ -1,0 +1,30 @@
+{
+  "campana": "c-002-mixta-fanout",
+  "descripcion": "Escenario MIXTO de Fase 2 §2.4 sobre la rama lenta de arq-b: la dependencia se degrada mientras su plazo se aprieta. Los dos eventos se solapan a proposito y comparten etiqueta, asi que el ground truth sigue siendo univoco.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "ev-pricing-lento",
+      "objetivo": { "nodo": "pricing-api" },
+      "mecanismo": "fail-slow",
+      "actuador": "chaos-mesh",
+      "perfil": { "inicio_s": 600, "subida_s": 900, "meseta_s": 1800 },
+      "intensidad": 0.6,
+      "parametros": { "carga.media": { "factor": 1.8 } },
+      "etiqueta": "degradacion",
+      "notas": "Sin bajada: la rampa se queda arriba hasta que la campana termina. Lo interesante que mide este evento no es SI se detecta, sino CUANTO TARDA cada modelo en detectarlo."
+    },
+    {
+      "id": "ev-plazo-corto",
+      "objetivo": { "arista": { "de": "edge-api", "a": "pricing-api" } },
+      "mecanismo": "timeout-arista",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 1500, "meseta_s": 900 },
+      "parametros": { "arista.timeout_ms": { "a": 800 } },
+      "etiqueta": "degradacion",
+      "notas": "Solapa con el anterior. Al apretar el plazo mientras el destino se vuelve lento, edge-api (politica 'parcial') empieza a responder 200 recortado: la falla gris aparece SIN que nadie la declare."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Fase 1 — Comprensión del Funcionamiento y Arquitectura Actual
 
-**Versión del plan:** 0.8.0 · **Última edición:** 2026-08-21
+**Versión del plan:** 0.20.0 · **Última edición:** 2026-09-15
 **Corresponde a:** `PlanTrabajo.txt` punto 1 · **Grounding adicional:** `docs/TESIS.md`
 **Estado de ejecución (2026-08-21):** checklist 1.1-1.4 completado mediante ejecución real del banco (no solo lectura de código) — ver `artefactos-fase1/inventario-componentes.md` y `artefactos-fase1/reporte-garantias-banco-v1.md` para el detalle completo y los hallazgos nuevos encontrados durante la auditoría.
 
@@ -10,7 +10,7 @@ Producir una línea base auditable del banco experimental — cómo interactúan
 
 ## Diagnóstico actual (ya realizado en esta sesión de planeación)
 
-Como insumo directo para el ejecutor, este plan ya deja registrado el mapeo de componentes verificado contra el código (ver `README.md §1`). El ejecutor de la Fase 1 debe **profundizar y formalizar** esto, no repetirlo desde cero:
+Como insumo directo para el ejecutor, este plan ya deja registrado el mapeo de componentes verificado contra el código (ver `historico/README-plan-v0.11-diagnostico-y-rondas-de-decision.md §1`). El ejecutor de la Fase 1 debe **profundizar y formalizar** esto, no repetirlo desde cero:
 
 > **Nota (2026-08-27):** el flujo descrito en este párrafo es el del **banco v1** (Docker Compose). El banco desplegado hoy es el **v3**: `Envoy → Fluent Bit → Kafka → ClickHouse (vista materializada) → Grafana`, sobre k3s. Spark, HDFS, Hive, Trino y la Tracer API ya no forman parte de él. Diagrama actual en `artefactos-capa-datos/arquitectura-banco-v3.md`.
 

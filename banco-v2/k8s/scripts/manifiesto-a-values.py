@@ -58,7 +58,7 @@ def convertir(datos, arq_id, gateway):
                     f"'{n['name']}' declara `scenario`, que se retiro en D-2.3 "
                     "(2026-09-05). Un componente no tiene estado uniforme: "
                     "declara `carga` {media,sigma} y `umbral` {cpu,en_vuelo,"
-                    "deadline_ms}. Ver ESTADO-ACTUAL §19.")
+                    "deadline_ms}. Ver BITÁCORA §19.")
             carga = n.get("carga", {})
             if "media" in carga:
                 nodo["carga_media"] = str(carga["media"])
@@ -67,6 +67,13 @@ def convertir(datos, arq_id, gateway):
             umbral = n.get("umbral", {})
             if "cpu" in umbral:
                 nodo["umbral_cpu"] = str(umbral["cpu"])
+            # `cpu_requests` separado de `cpu` (que es el LIMITE). Kubernetes
+            # reparte bajo contencion por requests, no por limits: declararlos
+            # iguales desperdicia nodo, y dejarlos nominales (10m) hace que el
+            # planificador trate al cuello como carga despreciable. El valor sale
+            # del consumo MEDIDO, no de una estimacion [Detti-2023-uBench].
+            if "cpu_requests" in umbral:
+                nodo["umbral_cpu_req"] = str(umbral["cpu_requests"])
             if "en_vuelo" in umbral:
                 nodo["max_en_vuelo"] = str(umbral["en_vuelo"])
             if "deadline_ms" in umbral:
@@ -137,6 +144,28 @@ def convertir(datos, arq_id, gateway):
             raise SystemExit("async-queue aun no implementado (arquitectura C)")
         else:
             raise SystemExit(f"tipo de arista desconocido: {kind}")
+
+    # Anidamiento de plazos (2026-09-15). En la LINEA BASE, para toda arista
+    # u -> v:  deadline(v) < timeout(u->v) < deadline(u).
+    # Es la intencion de D-2.3 escrita en index.js ("el servicio que falla escribe
+    # SU fila; el timeout del llamador solo actua cuando ni ese plazo se respeta"),
+    # y estaba invertida en las 7 aristas de A y B: el llamador abortaba antes de
+    # que el llamado pudiera fallar por su cuenta, y el fallo quedaba registrado
+    # como `status 0` sin causa (E-21). Un llamador impaciente es el mecanismo B
+    # como FALLO INYECTADO (campana `timeout-arista`), no como estado normal.
+    # Aviso y no error: una campana con actuador `manifiesto` puede violarlo a
+    # proposito.
+    deadline = {n["nombre"]: int(n.get("deadline_ms") or 4000) for n in nodos}
+    for e in datos.get("edges", []):
+        if e.get("kind", "sync-http") != "sync-http":
+            continue
+        t = int(e.get("timeout_ms") or 5000)
+        dv, du = deadline.get(e["to"], 4000), deadline.get(e["from"], 4000)
+        if not (dv < t < du):
+            print(f"AVISO plazos: {e['from']} -> {e['to']} timeout {t} ms fuera de "
+                  f"({dv}, {du}) = (deadline destino, deadline origen): el llamador "
+                  f"abortara antes de que el llamado falle por su cuenta (E-21)",
+                  file=sys.stderr)
 
     gw = datos.get("gateway", {})
     return {

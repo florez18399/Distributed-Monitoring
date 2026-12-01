@@ -1,0 +1,11 @@
+{
+  "campana": "no-nodo-inexistente",
+  "descripcion": "pricing-api existe, pero en arq-b. Esta campana es de arq-a.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "eventos": [
+    { "id": "ev-1", "objetivo": { "nodo": "pricing-api" }, "mecanismo": "saturacion",
+      "actuador": "endpoint-admin", "perfil": { "inicio_s": 0, "meseta_s": 600 },
+      "parametros": { "carga.media": { "a": 9.0 } }, "etiqueta": "anomalia" }
+  ]
+}

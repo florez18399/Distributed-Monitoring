@@ -1,0 +1,29 @@
+{
+  "campana": "c-001-saturacion-payments",
+  "descripcion": "Empuja a payments-api MAS ALLA de su codo, que desde 2026-09-11 esta calibrado en la banda 0,5-2 %. La cascada hacia orders-api y catalog-api no se declara: emerge sola por el mecanismo D, que es el requisito de Fase 4 §0 —inyectar la causa, no el sintoma.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "ev-normal",
+      "objetivo": { "nodo": "payments-api" },
+      "mecanismo": "saturacion",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 0, "meseta_s": 1800 },
+      "etiqueta": "normal",
+      "notas": "Control negativo ANTES de tocar nada. Sin este tramo no hay como medir la tasa de falsos positivos, que es la mitad de lo que Fase 7 compara."
+    },
+    {
+      "id": "ev-saturar",
+      "objetivo": { "nodo": "payments-api" },
+      "mecanismo": "saturacion",
+      "actuador": "endpoint-admin",
+      "perfil": { "inicio_s": 1800, "subida_s": 300, "meseta_s": 1800, "bajada_s": 300 },
+      "intensidad": 0.8,
+      "parametros": { "carga.media": { "a": 11.0 } },
+      "etiqueta": "anomalia",
+      "notas": "6,0 -> 11,0 lleva la demanda de CPU en el pico de ~86 % a ~158 % del limite: saturacion franca, no marginal. La rampa de 300 s existe para que el evento no sea un escalon perfecto, que ningun sistema real produce."
+    }
+  ]
+}

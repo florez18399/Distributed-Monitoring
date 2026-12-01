@@ -1,0 +1,44 @@
+{
+  "campana": "c-113-a-fail-slow",
+  "descripcion": "Grupo C·17 fail-slow gradual [Gunawi-2018]: rampa de trabajo propio, no contencion de un vecino — objetivo por rol `cuello` = `payments-api` en arq-a. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "payments-api"
+      },
+      "mecanismo": "fail-slow",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "fail-slow",
+      "objetivo": {
+        "nodo": "payments-api"
+      },
+      "mecanismo": "fail-slow",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 300,
+        "meseta_s": 900,
+        "bajada_s": 300
+      },
+      "etiqueta": "degradacion",
+      "notas": "Grupo C·17 fail-slow gradual [Gunawi-2018]: rampa de trabajo propio, no contencion de un vecino",
+      "parametros": {
+        "carga.media": {
+          "a": 18.75
+        }
+      }
+    }
+  ]
+}

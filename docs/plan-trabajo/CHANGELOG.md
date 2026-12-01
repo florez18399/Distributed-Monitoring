@@ -1,489 +1,1508 @@
 # Changelog — Plan de Trabajo
 
-Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionamiento: ver política en `README.md §5.1`.
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionamiento: ver política en `README.md §4.1`.
 
 Este changelog registra cambios **al plan**, no al código del banco experimental (ese changelog, si se decide llevar uno, vive en el repositorio principal `Distributed-Monitoring` vía `git log`/tags).
 
-## [0.15.0] - 2026-09-09
+## [0.50.0] - 2026-12-01
 
-### Añadido — el repositorio se parte en dos bancos
-- **`banco-v1/`** (congelado, Docker Compose) y **`banco-v2/`** (activo, Kubernetes). `docs/` es
-  común. El motor `generic-app` **sale del árbol de la v1**: vivía en
-  `zona-deploy/server-mesh/apps/`, que es infraestructura de un banco retirado.
-- **`README.md`** nuevo en la raíz, del banco v2.
-- **`14-evaluacion-por-fase.md`** — avance de las 8 fases y **relectura del plan contra el banco
-  en ejecución**.
-- **`15-registro-abierto.md`** — 11 decisiones abiertas, 15 errores conocidos, 12 mejoras.
+T-214a: los plazos S1 por cuantil, en vivo en los 25 nodos. **El banco cambió.**
 
-### Medido — tres días de captura continua sin intervención
-- **~810 000 filas/día** y ~284 000 transacciones/día, estable en tres días completos. El plan
-  asumía ~274 000 en Fase 7 §3.4: **los horizontes de entrenamiento están desfasados ×3**.
-- Saltos/transacción sobre el corpus completo: **a = 1,73** (predicho 1,736) y **b = 3,96**
-  (predicho 4,000) — error de −0,3 % y −0,9 % sobre medio millón de transacciones.
-- El error de línea base **nace del ciclo**: 0 % en el valle, **0,81 %** en el pico. Y `edge-api`
-  acumuló **3 267 respuestas `200` degradadas** — la falla gris del mecanismo D, viva en el
-  corpus, y **más rápida** que las sanas (p95 239 ms contra 1 258).
-- `verificar-e2e.sh` desde la ruta nueva: **39 comprobaciones, 0 fallos**.
+### Decidido (usuario)
 
-### Corregido
-- **`hostPath` absoluto** en `40-gateway-observabilidad.yaml`: la reestructuración lo rompía.
-  Corregido y verificado con un `rollout restart` del generador.
-- **`ESTADO-ACTUAL` §3 y §6**, que contradecían al §1 del mismo fichero. §6 recalculado; §3
-  marcada como histórica.
-- **`ESTADO-ACTUAL` §1**: la granularidad C de Fase 5 **no está bloqueada por A1**. Las cuatro
-  aristas internas de B son recuperables hoy de `(id_consumer, id_recurso)`.
-- Cabecera de versión de `03-fase2-…`, que iba por 0.8.0.
+- **Resto de E-69 aceptado:** `catalog-api`, `auth-c` y `session-d` quedan declarados como protegidos
+  por N10; C1/C2 se leen sobre los 22 nodos que pueden fallar solos. «Procede con T-214a».
 
-### Encontrado, no corregido
-- **La cardinalidad de `endpoint` está sin acotar**: 9 196 de 9 212 valores distintos son paths
-  malformados irrepetibles; los reales son 16. Defecto **introducido con el mecanismo de 4xx**.
-  Rompe la granularidad B de Fase 5 y hay que arreglarlo antes de capturar.
-- **Los tres `503` son indistinguibles en la traza** (shedding / deadline / dependencia).
-- **El catálogo de Fase 5 no ve la falla gris**: define el error como `status_response >= 500`.
-- **`broker-0` opera al 93 % de su límite y muere por OOM**: 25 reinicios en arq-a, el último el
-  2026-09-09 02:23. El límite se puso a ojo — **T-K1 sigue abierta**.
+### Aplicado al banco
 
-## [0.14.0] - 2026-09-05
+- **T-214a, 2026-12-01 02:23:01–02:25:53 UTC**, revisiones 26/13/7/9. Los cuatro manifiestos con los
+  plazos y *timeouts* de `plazos-s1-propuesta.json` y una nota en su `descripcion`. Un cambio por
+  redespliegue: el diff del chart renderizado antes/después es solo `DEADLINE_MS` y los `timeout_ms`
+  de `DOWNSTREAM_CALLS`; las 127 líneas de diferencia con lo desplegado eran el *hook* de ingesta, que
+  `helm get manifest` no muestra. Validador de anidamiento sin avisos; host con 4,8 GiB de margen.
+- **Verificado en vivo:** `/perillas` de los 25 nodos = manifiesto (plazo, *timeouts*, carga,
+  `en_vuelo`); infraestructura sin reiniciar; ingesta continua; primeros `deadline` de origen en hojas
+  y entradas. Ventanas fuera del corpus: rollout y calentamiento hasta 02:55:53.
+- Registro con los valores de antes y después: `artefactos-fase2/t214a-registro.json`.
 
-### Cambiado — los escenarios uniformes se retiran del banco (D-2.3)
-- **`SCENARIO`, `ERROR_RATE` y `behaviorMiddleware` eliminados.** Un componente ya no tiene estado
-  uniforme: declara un **peso adimensional de carga** y sus **umbrales**, y la latencia es
-  consecuencia del trabajo real contra ellos. Cumple el requisito no negociable de Fase 4 §0.
-- **`limits.cpu` deja de omitirse.** La nota de `values.yaml:53` era correcta cuando la latencia era
-  ruido; con la latencia como señal, la cuota CFS pasa de defecto a instrumento — sin techo de CPU
-  no hay contención que emerja.
-- `manifiesto-a-values.py` **rechaza `scenario`** con un error que dice qué poner en su lugar.
+### Encontrado
 
-### Añadido — seis mecanismos de error
-- **A** shedding por saturación (cabecera `X-Shed`), **B** timeout por arista, **C** deadline
-  propio, **D** política de propagación (`estricta`/`parcial`/`tolerante`), **E** residente de
-  memoria, **4xx** peticiones malformadas del cliente (`TASA_MALFORMADAS`).
-- `/api/estado` para la calibración, dentro de `PROBE_PATHS` para poder leerlo con el pod saturado.
-- `verificar-e2e.sh`: 32 → **39 comprobaciones**, sección 11 nueva. La que valida el motor entero:
-  *la latencia sigue a la carga declarada*.
-- **T-214** (calibración), **T-215** (Chaos Mesh), **T-216** (Byzantine y drift).
-
-### Medido
-- **El banco estaba en el régimen enfermo.** El codo de `pricing-api` está en concurrencia ~4 y
-  `MAX_EN_VUELO` valía 28: el deadline vencía mucho antes de que el shedding actuara (93 deadlines
-  contra 2 rechazos a concurrencia 24). Recalibrado a 6, el mismo barrido da **cero deadlines** y
-  el p95 baja de 4 488 a ~1 500 ms.
-- **El modelo de saltos sobrevive a la retirada de los escenarios**: predicho 1,736 / 4,000 con
-  `s = 1`, medido **1,72 / 3,97** (error −0,9 % y −0,75 %).
-- `resp_body_size` pasa de casi constante a **423 valores distintos**.
-- Límites del host: `fs.inotify.max_user_instances = 128` provoca reinicios de Fluent Bit durante
-  los rollouts; `main-api-gateway` (64 Mi) muere por OOM si se usa como generador de carga.
-
-### Corregido
-- **Dos defectos encontrados antes de desplegar.** (1) El path malformado del generador no habría
-  llegado a ninguna traza: NGINX lo rechazaba antes de Envoy, así que el 4xx habría sido invisible.
-  (2) Un deadline vencido durante el estado compartido se registraba como fallo de dependencia,
-  porque el `catch` que hace que un cache caído degrade también absorbía el abort.
-
-## [0.13.0] - 2026-09-05
-
-### Añadido
-- **`13-marco-conceptual-complejidad-y-ventaneo.md`** — marco conceptual que responde las cinco
-  preguntas del doc 12 que el usuario marcó como «requieren profundización»: **A2, B2, B3, D1, D2**.
-  Publicado también como página:
-  https://claude.ai/code/artifact/cb9f055d-1d22-43c8-ba8f-ff47b1b277aa
-- **Modelo analítico de `saltos_esperados`** (§I.4). La fórmula ingenua daba 1,76 contra 1,608
-  medidos. Incorporando la mezcla de entrada del bloque `trafico` y el factor de supervivencia del
-  escenario (`s(v)·p`, con s = 0,95 salvo CHAOS = 0,50), predice **1,609 / 3,803** contra
-  **1,608 / 3,801** medidos: error del 0,05 %, y las 7 aristas dentro del 0,4 %. `saltos_esperados`
-  pasa a ser métrica **declarada**.
-- Tres tareas nuevas: **T-037** (perfil de tráfico como artefacto versionado), **T-038** (subir la
-  tasa hasta p05 ≥ 20 filas/ventana antes del barrido), **T-039** (`calibracion` en
-  `banco.datasets.particion` + purga de ancho W en el ventaneo).
-
-### Corregido
-- **T-035 estaba mal dimensionada**: no es «añadir una columna» sino dos artefactos distintos —
-  `saltos_esperados` en el vector declarado y `brecha_saltos` como estadístico del Eje 2.
-- **La recomendación de D2 vigilaba el riesgo equivocado.** Como el entrenamiento es no supervisado
-  sobre `NORMAL`, un fallo no puede filtrarse a train. Las fugas reales son el solapamiento en el
-  corte, el régimen de tasa y la calibración del umbral.
-- Etiqueta duplicada en `12-preguntas-de-orientacion.md`: la respuesta de **B1** estaba rotulada
-  «RTA A3».
-
-### Medido
-- Costo unitario en reposo por tipo de nodo con A y B desplegadas: `stateless-service` 50–63 Mi
-  (declarado 128), `gateway` 2–3 Mi (32), `cache` 4 Mi (32, proyectado), `queue` 643–647 Mi (656).
-  **La lectura ingenua de recortar es la equivocada** — ver T-031 y el caso del `cache`.
-- Adecuación de muestreo por servicio y ventana (24 h): con W=30 s, `a/auth-api` tiene cobertura del
-  **62 %** y p05 de **1 fila**, mientras los cuatro servicios de B quedan entre 88 % y 90 %.
-- Confirmación incidental del *join* paralelo de la arquitectura B: `edge-api` mide 3 232 ms
-  ≈ max(309, 3 196) + 36, no la suma 3 505.
-
-## [0.12.0] - 2026-08-31
-
-### H2a cerrado — la Fase 4 deja de estar bloqueada
-
-- **T-011 ✅ Chaos Mesh 2.8.4 instalado y medido: 75 Mi**, no los 500 supuestos. Era la
-  última condición de H2a, el único hito en la ruta crítica de todo lo pendiente. La
-  reserva de `capacidad.py` queda en **128 Mi** (medida en reposo + margen para inyección
-  activa, que pertenece a T-014). Ver `ESTADO-ACTUAL.md` §16.1.
-
-### Segunda arquitectura desplegada
-
-- **T-023 ✅ Arquitectura B** (DAG con fan-out/fan-in y estado compartido) corriendo junto a
-  la A, con su propio broker, su propio nodo `cache` y su propia partición física.
-  Vector de complejidad distinto de A en fan-out (2 vs. 1), fan-in (2 vs. 1), tipos de
-  arista (`shared-state`) y saltos/transacción (4,03 vs. 1,609).
-- **T-029 ✅** El generador de tráfico se libera de la convención `zoneN` **y** de la
-  topología de A: descubrimiento por marcador declarativo `# arquitectura:` y bloque
-  `trafico` por manifiesto. La deuda registrada era la mitad del problema.
-- **T-016 ✅** marcada: el chart base con `values.yaml` por arquitectura ya existía.
-- `generic-app` gana **fan-out paralelo con join** (`DOWNSTREAM_MODE`) y la arista
-  **`shared-state`** (cliente RESP mínimo sobre `net`, sin dependencias npm nuevas).
-- El chart gana el tipo de nodo **`cache`**; `manifiesto-a-values.py` acepta `edges` de
-  primera clase, sin lo cual una topología solo puede ser un árbol y **no hay dónde
-  declarar un fan-in**.
-- `desplegar.sh` / `destruir.sh` aceptan N arquitecturas.
-- Retirado el ConfigMap `hadoop-config-local` del chart, muerto desde T-CD8.
-
-### Correcciones
-
-- **Dos "invariantes del banco" eran invariantes de la arquitectura A** (§16.4). La clave de
-  salto de T-DUP1 —(`id_transaccion`, `id_recurso`)— solo vale en un árbol; en una DAG la
-  identidad correcta incluye al llamador. El tope de saltos deja de ser la constante 4 y se
-  deriva del manifiesto.
-- **ClickHouse tocó su techo interno** con el corpus triplicado y dos vistas materializadas
-  (`Code: 241`), que es el comportamiento diseñado: error legible en vez de OOMKill
-  silencioso. Ampliado a 1 400 Mi internos / 1 792 Mi de cgroup, provisional hasta T-033.
-- `verificar-e2e.sh`: el ayudante `CH()` se tragaba los errores del motor con `2>/dev/null`
-  y los convertía en aserciones fallidas sin causa. Ahora un error se reporta como error.
-- Fijadas las imágenes base de compilación: `node:18.20.8-alpine`, `python:3.11.14-slim`.
-- `importar-imagenes.sh` acepta una lista de imágenes y fuerza la reimportación: sin eso,
-  reconstruir una imagen propia conservando su etiqueta dejaba la versión vieja en
-  containerd para siempre.
-
-### Añadido
-
-- **`12-preguntas-de-orientacion.md`**: 12 decisiones abiertas de diseño experimental, con
-  lo que bloquea cada una, sus opciones con consecuencia y una recomendación. A1 (unidad de
-  análisis) y C1 (qué fallos) son las raíces de las que cuelgan las demás.
-- `k8s/arquitecturas/`: los manifiestos declarativos de la v3, uno por arquitectura.
-
-### Verificación
-
-`k8s/scripts/verificar-e2e.sh` — **32 comprobaciones, 0 fallos** (eran 22), tres ejecuciones
-seguidas. La sección 10 es nueva: fan-out, fan-in, estado compartido, diferencia de forma
-entre A y B, marcador declarativo y Chaos Mesh operativo.
-
-## [0.11.0] - 2026-08-27
-
-Origen: cuatro respuestas del usuario a las preguntas abiertas de 0.10.0, más un cambio de
-diseño que salió de su pregunta «¿cómo quedan las zonas aisladas?».
-
-### Añadido
-- **La capa B tiene base de datos (T-CD6).** Dos tablas nuevas en el ClickHouse que ya corría — **cero componentes nuevos**, `PISO_GLOBAL` e `INFRA_POR_ZONA` sin cambios:
-  - `banco.series` — salida de Fase 5 en **formato largo**: `(dataset_id, zona, granularidad, entidad, ventana_ini, estadistico, valor)`. Largo y no ancho porque el catálogo de estadísticos (Eje 2) y la granularidad (Eje 1) **son variables experimentales**: un esquema ancho exigiría un `ALTER TABLE` por cada estadístico nuevo y una tabla por granularidad.
-  - `banco.datasets` — catálogo de metadatos de reproducibilidad. Convierte en consulta lo que el checklist de Fase 5 pedía como convención de nombres de fichero.
-  - Ambas `ReplacingMergeTree`: reejecutar la ETL sobre un `dataset_id` existente es **idempotente**.
-  - **Fase 7 sigue leyendo tensores desde ficheros.** La base de datos es el registro canónico y la fuente del panel 6.3; el fichero es una exportación desde ella.
-- **`ESTADO-ACTUAL.md §15`** — aislamiento por zona, capa B, reproducibilidad y disco.
-- **`docs/plan-trabajo/artefactos-capa-datos/arquitectura-banco-v3.md`** — el diagrama de la cadena y de los cuatro planos de aislamiento.
-- **`verificar-e2e.sh` §9** — cinco comprobaciones nuevas (22 en total): la zona encabeza la clave de partición, **0** partes que mezclen zonas, un broker por arquitectura, las tablas de la capa B existen, **0** imágenes con etiqueta flotante.
+- **E-70:** la API de Grafana rechaza `admin:admin` (401) y `ejecutar-campana.py` anota sin mirar la
+  respuesta, así que las anotaciones de campaña fallarían en silencio. La de T-214a queda pendiente.
 
 ### Cambiado
-- **La zona pasa a ser una frontera física, no un valor de columna.** `PARTITION BY toYYYYMMDD(event_timestamp)` → **`PARTITION BY (zona, toYYYYMMDD(event_timestamp))`**. Antes, repetir una campaña de Fase 4 sobre una sola arquitectura exigía un `DELETE` lógico (mutación cara y asíncrona); ahora es `ALTER TABLE banco.trazas DROP PARTITION ('b', 20260826)`, instantáneo y sin tocar a las demás. Coste: las partes pasan de `días` a `zonas × días` (8 × 30 = 240, muy por debajo del techo recomendado).
-  - Migración ejecutada sobre el dato vivo: **530 935 → 530 935** filas, **0** discrepancias en `EXCEPT`, **0** duplicados tras reanudar, saltos por transacción **1,608** intactos.
-- **T-036 cerrada, y extendida a toda su clase.** `apache/kafka:latest` → `4.3.1`; `redis:7-alpine` → `7.4.11-alpine`; `nginx:alpine` → `1.31.4-alpine`. Ninguna imagen desplegada tiene ya etiqueta flotante.
-- **Fase 6 §6.3 deja de estar condicionada.** Su fuente es `banco.series`, y las variables de plantilla del dashboard se pueblan desde `banco.datasets` — el selector *es* el catálogo, no una lista escrita a mano.
-- Fase 5: las herramientas dejan de mencionar Spark (retirado el 2026-08-26) y pasan a SQL sobre ClickHouse.
 
-### Eliminado
-- **T-CD10 retirada del plan** por decisión del usuario. `tracer_api/` es código del banco v1, no se despliega en v3 y **no se documenta**. El código permanece en el repositorio sin mantenimiento.
-- **12,32 GB de imágenes Docker** de la capa de datos retirada (`apache/hive`, `hadoop-base`, `trinodb/trino`, `postgres:14` y las cuatro de `spark-processor`), con los contenedores parados del banco v1 que las retenían — **sin `-v`**, los volúmenes se conservan. La estimación previa de ~23 GB sumaba tamaños nominales; el real es menor porque las cuatro imágenes de Spark compartían capas. **29,73 GB → 17,41 GB.**
+- T-214a ✅ (redefinida para S1: plazos y *timeouts*, no carga ni cuota). T-214c con su procedimiento.
+  Fase 2: 57 % (✅18 🟡4 ⬜13 de 35).
 
-### Verificado *(2026-08-27)*
-- **`verificar-e2e.sh` → 22 comprobaciones, 0 fallos.**
-- **El host se reinició solo** a las 00:04 UTC (`Node wandalabs has been rebooted`): los 12 contenedores de la malla salieron con código 255 a la vez. **El banco se recuperó entero sin intervención.** Segundo reinicio superado, y el primero sin ningún arreglo manual — porque ya no hay HDFS que reparar.
+## [0.49.0] - 2026-12-01
 
----
+S1 elegida y resuelta por cuantil: el error repartido por todo el grafo. Herramientas y documentos; el banco, sin tocar.
 
-## [0.10.0] - 2026-08-26
+### Decidido (usuario)
 
-Origen: decisiones del usuario — no hace falta respaldo, Trino y HDFS se retiran, y hay que
-evaluar alternativas y modificar el banco hasta probarlo de punta a punta. Todo ejecutado.
-
-### Cambiado *(migración completada y verificada)*
-- **La capa de datos del banco es ahora ClickHouse 25.8.** La cadena queda `Envoy → Fluent Bit → Kafka → ClickHouse (vista materializada) → Grafana`.
-- **Retirados nueve componentes:** `trino` (coordinador), `trino-worker-0`, `trino-worker-1`, `namenode`, `datanode`, `hive-metastore`, `metastore-db`, `hive-sync-service` y `spark-processor`. **Nueve procesos sustituidos por uno.**
-- **`spark-processor` eliminado, no reducido.** Su trabajo —parseo del JSON anidado y tres columnas derivadas— lo hace una vista materializada de ClickHouse, verificada caso por caso contra los cinco patrones reales de `id_consumer`. Coste por arquitectura: **0 Mi**.
-- Con `hive-sync-service` desaparece el «paso manual no documentado» que Fase 1 había señalado: ya no hay que ejecutar `sync_partition_metadata` a mano.
-- **Esquema de 22 a 18 columnas.** `year`/`month`/`day`/`hour` existían solo porque Hive necesitaba particiones físicas en el árbol de HDFS. Son seis líneas menos en cada consulta de panel.
-- `queries.txt` reescrito para ClickHouse; las de Trino se conservan en `trino-sql/queries-trino-v1.txt`. `sql/create-tables.sql` anotado como obsoleto. Manifiestos retirados archivados en `k8s/base/retirados/` con su coste documentado.
-- **T-B1 y T-S1 se cierran sin ejecutarse**: dimensionaban componentes que ya no existen.
-
-### Añadido
-- **`artefactos-capa-datos/`** — `consultas-doradas.sql`, `referencia.json` y los cuatro JSON de medición por motor.
-- **`artefactos-capa-datos/comparativa-motores.md`** — informe de T-CD3/T-CD4.
-- **`k8s/scripts/verificar-e2e.sh`** — verificación extremo a extremo reejecutable: 15 comprobaciones desde el HTTP hasta el *datasource* de Grafana, con las invariantes de las consultas doradas sobre el dato en vivo.
-- **`k8s/base/30-clickhouse.yaml`** y **`k8s/base/20-redis.yaml`**.
-- **`ESTADO-ACTUAL.md §14`** — la migración completa: evaluación, retirada, efecto medido, cinco defectos encontrados y verificación.
-- **Tareas nuevas:** **T-CD10** (`tracer_api` sigue hablando Trino), **T-036** (fijar la versión de `apache/kafka`).
-
-### Medido *(2026-08-26)*
-- **Piso global 4 272 → 1 015 Mi. Total de pods 6 245 → 2 117 Mi.** Arquitecturas que caben: **2 → 8**. **H6 pasa de inalcanzable a holgado** — era la ruta crítica que `dimensionamiento-recursos.md §7` había marcado.
-- **La agregación por 17 columnas, que mataba a los dos *workers* de Trino, tarda 280 ms en ClickHouse.**
-- 509 806 filas ocupan **30,6 MiB** frente a los 34 MB en 1 527 ficheros de HDFS. El corpus completo colapsa de 1 527 ficheros a **un Parquet de 12,9 MB**.
-- Comparativa completa sobre el mismo corpus: ClickHouse 336 MiB / 29,9 MiB / 8|8 doradas · TimescaleDB 392 MiB / 30 MB / 8|8 · QuestDB 907 MiB / 781 MB / 7|8 · OpenSearch 971 MiB / 88,3 MB / **2|8**.
-
-### Analizado *(los dos descartes no son por rendimiento)*
-- **QuestDB 8.1.1 devuelve resultados silenciosamente falsos.** Filtrar por el alias de un agregado (`WHERE n=4` sobre una subconsulta) devuelve **0**; el valor correcto es 20 458. Verificado para `n=1,2,3,4`: los cuatro dan 0, cuando su suma tiene que ser el total de transacciones. `WHERE n>0` devuelve **1** en vez de 309 570. `HAVING` no está soportado.
-- **OpenSearch 2.17 aproxima y trunca sin avisar.** La agregación por 17 columnas devuelve **1 000** donde la respuesta es 497 813. `search.max_buckets = 65535`, muy por debajo de las 309 570 transacciones. `count(DISTINCT)` con HyperLogLog y percentiles t-digest: hasta **26 %** de error en un p50.
-- Ambos quedan fuera por la misma razón: este proyecto ya perdió tiempo persiguiendo un número plausible y falso (el 38,4 % de T-DUP1). Un motor que no avisa cuando se equivoca no sirve como instrumento de una tesis sobre *ground truth*.
-- **Cierre de la pregunta sobre las TSDB:** ninguna gana la capa A. InfluxDB descartada por análisis (cardinalidad); QuestDB, que sí es orientada a tiempo, no falló por cardinalidad sino por consumo y por el fallo silencioso; **TimescaleDB resultó ser el segundo mejor candidato**, y su punto débil —`count(DISTINCT)` de alta cardinalidad, 2,5 s— es exactamente el que el análisis había predicho para los índices B-tree.
-
-### Corregido
-- **`KAFKA_ADVERTISED_LISTENERS` pasa a FQDN.** Kafka anunciaba `broker:29092`, que solo resuelve dentro de su namespace, y el consumidor de ClickHouse se quedaba en `Can't get assignment`. **Es la misma clase de defecto que T-028**, en el lado de Kafka.
-- **`id_consumer` es `Nullable`.** Declararlo no-nullable convertía en cadena vacía las 123 filas que lo tienen `NULL`. **Lo detectó la consulta dorada G6, en el primer candidato** — las doradas se pagaron solas.
-- **Redis creía disponer de 512 MB con un cgroup de 64 Mi** (`--maxmemory 512mb` frente a `limits.memory: 64Mi`). Nunca estalló porque el uso real es de 14 Mi. Corregido a 48 mb: el techo interno queda **por debajo** del externo, el mismo patrón aplicado a ClickHouse (943 MiB internos contra 1 056 Mi de cgroup). Es la lección de T-031 llevada a la práctica.
-- **`global-redis` estaba definido dentro de `30-trino.yaml`** y se borró al retirar Trino. Restaurado en su propio fichero.
-- **`tools/banco-metrics/capacidad.py`** actualizado con los costes medidos del banco v3.
-
----
-
-## [0.9.0] - 2026-08-26
-
-Origen: decisión estructural del usuario sobre la capa de datos, y cierre de T-034.
-
-### Añadido
-- **`11-capa-datos-evaluacion-motores.md`** *(documento transversal nuevo)* — evaluación del motor de almacenamiento y consulta. Contiene el diagnóstico medido, la separación del problema en **dos capas de forma distinta**, la respuesta a la pregunta sobre las TSDB, la tabla de candidatos contra 8 requisitos, el protocolo de decisión y el bloque de tareas **T-CD1…T-CD9**.
-- **`ESTADO-ACTUAL.md §13`** — cierre de T-034, corrección de la premisa «sin internet», y registro del tercer `OOMKilled` de la capa analítica.
-
-### Cambiado *(decisión estructural)*
-- **HDFS, Hive Metastore, Trino y Spark Structured Streaming entran en evaluación de sustitución.** Decisión del usuario: la complejidad de la capa de almacenamiento actual no sirve al objetivo de la tesis — fue un laboratorio de sistemas distribuidos. Se evaluarán motores especializados en logs/observabilidad (Elasticsearch/OpenSearch) y se validará la pertinencia de las TSDB (InfluxDB, TimescaleDB, QuestDB). **Nada se retira hasta que T-CD9 demuestre comparabilidad con la línea base de Fase 1.**
-- **T-B1** (dimensionar Trino) y **T-S1** (barrido de Spark) quedan absorbidas por **T-CD3**/**T-CD4**: dimensionar componentes candidatos a retirarse no es una inversión defendible. **T-K1** se parte — Kafka sigue siendo portante, HDFS pasa a la evaluación.
-- **T-032** (DataNode tras reinicio del NameNode) se degrada a paliativo: su causa raíz es el `OOMKilled` del `namenode`, no un defecto independiente, y desaparece con HDFS.
-- **`artefactos-fase3/dimensionamiento-recursos.md §8`** queda parcialmente superada. La política de derivación de `limits` de **§5** sigue vigente y se aplica al motor que resulte elegido.
-
-### Corregido
-- **La premisa «esta máquina no tiene salida a internet» era falsa.** v0.8.1 la registró apoyándose en un `wget` fallido. Comprobado el 2026-08-26: el host **y los pods** alcanzan `grafana.com` (200), `github.com` (200) y `registry-1.docker.io`. Los plugins de Grafana se instalaron a la primera.
-- **La causa real de que Grafana no tuviera *datasources* era otra, y no se había detectado:** `monitoring/grafana/provisioning/datasources/datasources.yaml` existía desde el banco v1 pero **ningún manifiesto de Kubernetes lo montaba**. Se quedó atrás en la migración de Compose. Aunque los plugins hubieran estado instalados, Grafana no habría tenido ninguna fuente configurada.
-- **~~T-034~~ cerrada.** Plugins instalados en el PVC, `ConfigMap` `grafana-datasources` montado, ambas fuentes verificadas con `Data source is working`. **Fase 6 desbloqueada.**
-- **Fase 7 §3.4** — ritmo de captura actualizado al banco v2: **~166 000 filas/día con una arquitectura** (medido), frente a las ~274 000/día de la v1 con tres zonas.
-
-### Medido *(2026-08-26)*
-- **El histórico completo son 29,8 MB** en 1 516 ficheros de ~20 KB (58 directorios). El bloque HDFS es de 128 MB: **todo el corpus ocupa el 23 % de un bloque.**
-- **La capa que gestiona el dato pesa 3 910 Mi — una razón de 134 : 1 frente al dato.** Desglose: Trino 2 688 Mi (coordinador + 2 *workers*), NameNode 468, Hive Metastore 423, DataNode 245, PostgreSQL 81, `hive-sync` 5.
-- **El instrumento de observación pesa 16 veces el objeto observado.** La malla de 4 microservicios que la tesis hace variar consume **241 Mi**. Con Kafka y Spark incluidos, la razón sube a **23 : 1**.
-- **`stream-writer.py` no ejecuta ninguna operación con estado** — solo `withColumn` fila a fila. Un motor de streaming distribuido de **975 Mi por arquitectura** hace el trabajo de un filtro de Fluent Bit.
-- **Tercer `OOMKilled` de la capa analítica:** `namenode-0`, 2026-08-26 03:43, límite 704 Mi. Con los dos *workers* de Trino son **3 de los 8 componentes** de esa capa; la malla no ha fallado ni una vez.
-- **Cardinalidad de la traza:** `id_transaccion` **301 724** valores distintos y sin cota, `id_consumer` 71 880, `source_service` 70 983, `ip_consumer` 28 564, frente a `id_recurso` **4** y `endpoint` **4**.
-- **`query_params` es `NULL` en 491 317 de 491 317 filas (100 %).** Responde sin trabajo la primera casilla del checklist de Fase 5.
-- Proyección: a 60,6 bytes/fila, **un año continuo de captura son ~3,7 GB**. El volumen nunca será la restricción de esta tesis.
-
-### Analizado
-- **Pertinencia de las TSDB, resuelta por capa.** El banco produce dos conjuntos de forma distinta y el diseño actual fuerza ambos por un solo motor. **Capa A (trazas crudas):** eventos anchos con dimensiones de cardinalidad ilimitada — una TSDB de índice por etiquetas es el motor **equivocado**, porque declarar `id_transaccion` como etiqueta da una serie por traza (301 724 y creciendo) y **no** declararlo pierde el encadenamiento causal del que dependen la cascada de Fase 2, la granularidad C de Fase 5 y la hipótesis entera de GDN. **Capa B (series de Fase 5):** ~40 series regulares — es el caso de uso propio de una TSDB, pero tan pequeño que ninguna base de datos se justifica por rendimiento, y su consumidor real (Fase 7) lee ficheros, no SQL. **Veredicto: la pertinencia es real pero marginal, y está en la capa contraria a donde la intuición la busca.**
-- **Ventana temporal de la decisión** (doc. 11 §8): el motor debe decidirse **antes** de la campaña de captura larga de Fase 7 — migrarlo a mitad fracturaría el corpus justo en la variable que OE 1.2.3 mide. En paralelo, **Fase 4 no depende del motor** y puede avanzar.
-
----
-
-## [0.8.1] - 2026-08-25
-
-Origen: reverificación del banco tras reinicio del host, y cierre de T-031 y T-DUP1.
-
-### Corregido *(premisa de fondo)*
-- **No había duplicación de filas.** El **38,4 %** que Fase 1 §2.1 reportó como *filas duplicadas* era un **artefacto de medición**: se contó `id_transaccion` como clave primaria de la tabla, cuando identifica una **traza** que produce una fila por cada servicio que la transacción atraviesa. Sobre la clave real por salto — (`id_transaccion`, `id_recurso`) — hay **0 duplicados en 225 830 filas**. Informe: `artefactos-fase2/duplicacion-analisis.md`.
-- **La instrucción de volumen de Fase 7 §3.4 estaba invertida.** Decía *"contar siempre sobre el volumen deduplicado o los niveles quedarán inflados en ~38 %"*. Aplicarla habría **subestimado** los horizontes de entrenamiento en ~38 %. El volumen correcto es **~274 000 filas/día, sin deduplicar**.
-- **El bloqueo de k3s estaba mal diagnosticado (segunda corrección).** v0.8.0 lo atribuyó a un *proceso huérfano*. No lo era: hay **dos unidades systemd habilitadas a la vez**, y `k3s-agent.service` arranca en cada boot ocupando `127.0.0.1:6444`. Por eso reaparecía tras cada reinicio. Corrección permanente: `systemctl disable --now k3s-agent.service`. Ver `ESTADO-ACTUAL.md §10`.
-
-### Añadido
-- **`artefactos-fase2/duplicacion-analisis.md`** — informe de T-DUP1 con cuatro evidencias independientes, la corrección a propagar y la nota metodológica sobre el artefacto de escala decimal que estuvo a punto de convertirse en el hallazgo principal.
-- **`ESTADO-ACTUAL.md §10, §11, §12`** — diagnóstico definitivo de k3s, reverificación extremo a extremo tras el reinicio, y cierre de T-031 y T-DUP1.
-- **Tareas nuevas:** **T-031** (Grafana, cerrada), **T-032** (DataNode que sobreviva al reinicio del NameNode), **T-033** (revisar `limits` contra consumo real), **T-034** (*datasources* de Grafana sin internet — **bloquea la Fase 6**), **T-035** (*saltos por transacción* en el vector de complejidad), **T-DUP7** (unidad de análisis de Fase 5: transacción o salto).
+- **D-2.10 eje B = S1** («Vamos con la S1. Validemos a detalle que las tasas de error no se concentren
+  en los nodos centrales sino que también los nodos hojas y superar E-69»).
 
 ### Medido
-- **Un `limits.memory` demasiado ajustado no produce `OOMKilled`, sino quema sostenida de CPU.** Grafana, con 224 Mi de límite contra un conjunto de trabajo real de **374 Mi**, entraba en **GC continuo**: 1 713–2 219m de CPU sin una sola línea de log, y `exit 1` cada ~55 min (50 reinicios). Al subir el límite: **5–7m**. En las trazas ese artefacto es **indistinguible de un fallo de agotamiento de CPU inyectado a propósito**. Es el mismo principio que obligó a omitir `limits.cpu`.
-- **RAM real vs. reservada por término** (`ESTADO-ACTUAL.md §11.2`): piso global 88 %, ingesta 90 %, **malla 36 %**. La malla — el término que la tesis hace variar — está sobredimensionada ×3. Pendiente de re-medir bajo carga de experimento antes de corregir `capacidad.py` (T-014/T-033).
-- **Los *workers* de Trino mueren `OOMKilled`** con una agregación por las 17 columnas de la tabla. Cambia el signo de **T-B1**: la pregunta pasa a ser si están **infra**dimensionados.
 
-### Cambiado
-- `capacidad.py`: `monitoring-grafana` pasa de 160 a **416 Mi** (medido). Piso global 4 080 → **4 336 Mi**; margen 4 912 → **4 656 Mi**.
-- `k8s/base/40-gateway-observabilidad.yaml`: Grafana con imagen **fijada** a `13.0.2` (era `:latest`, no reproducible), **PVC** en `/var/lib/grafana` (era `emptyDir`: perdía la BD y reejecutaba ~789 migraciones por arranque), sin `GF_INSTALL_PLUGINS` y sin comprobaciones de analítica.
-- Disco del host: 342 GB → **638 GB** (516 GB libres). El techo de almacenamiento pasa a más de 4 años con `dfs.replication=1`.
-
-## [0.8.0] - 2026-08-23
-
-Origen: instrucciones del usuario en `apuntes.txt` (2026-08-23).
-
-### Corregido *(premisa de fondo)*
-- **La topología dejó de tratarse como constante.** `dimensionamiento-recursos.md` v0.7.0 afirmaba que los recortes propuestos *"no tocan las 3 zonas × 4 aplicaciones, que son la topología que la tesis estudia"*. **Es falso**: esa topología fue una definición arbitraria del banco v1. El objeto de estudio son **arquitecturas diversas, de tamaños y componentes distintos, declaradas de forma escalable**. Corregido explícitamente en `04-fase3...§3.4` (nueva) y en `dimensionamiento-recursos.md §6`.
-- **El bloqueante de H2a estaba mal atribuido.** No era la falta de `sudo` para instalar k3s (el instalador corrió bien y Helm quedó instalado), sino un proceso **`k3s agent` huérfano desde el 2026-08-08** que retiene `127.0.0.1:6444`, el puerto del `kube-apiserver`. 306 reintentos en bucle. Diagnóstico y comandos en `ESTADO-ACTUAL.md §2`.
+- **S1 por media también concentra**, reproducida sobre transacciones reales: 97 % y 100 % del origen
+  en los intermedios de `c` y `d`, 6 nodos sin un solo fallo propio. La simulación lo situaba en los
+  pesados: se equivocaba de sitio, no de diagnóstico.
+- **S1 por cuantil reparte.** Plazo = cuantil (1 − p) del tiempo en el pico, N10 como piso. Pasada 2
+  (`p` por arquitectura 2,20 / 0,40 / 0,46 / 0,37 %): e2e al pico 1,25 / 1,27 / 1,22 / 1,26 %, origen
+  en los cuatro papeles (hojas 5–29 %, ningún nodo > 37 %). Pasada 1 (`p` 0,528 %): 0,31 / 1,60 /
+  1,38 / 1,72 %, 5,5× entre `a` y `d`.
+- **Tres nodos protegidos por N10** (`catalog-api`, `auth-c`, `session-d`): relajarlo les daría
+  fallos, pero en 248/248, 34/39 y 37/39 el lento es el hijo. C3 cumple; C1/C2 fallan solo por ellos.
+- **Fuera de muestra**, e2e en banda en 4 de 5 pliegues; el quinto lleva el día con +30 % de tráfico.
+- Cinco días simulados sin reinicios dentro (comprobado en los `startedAt`).
 
 ### Añadido
-- **`ESTADO-ACTUAL.md`** — punto de ejecución del plan, para que otro agente pueda retomar el trabajo sin contexto previo: tarea activa, bloqueo con su diagnóstico, qué se puede avanzar mientras tanto, secuencia inmediata, decisiones vigentes y hechos del entorno verificados.
-- **Identificadores de tarea estables (`T-xxx`) y checkpoints de aceptación** en los checklists de Fase 2 y Fase 3, sustituyendo las listas de casillas sin identidad. Cada actividad dice ahora cómo se verifica que está hecha.
-- **`10-fase8-interfaz-control-y-visualizacion.md`** — fase nueva: interfaz visual para ver el estado y la complejidad de las arquitecturas desplegadas (8.1) y modificar los comportamientos dinámicos parametrizables (8.2), con registro obligatorio de intervenciones (8.3). Se separa de Fase 6 porque **muta el sistema** y su unidad es el grafo, no la métrica. Hito **H9** añadido al cronograma.
-- **`tools/banco-metrics/capacidad.py`** — mecanismo de medida del modelo de capacidad `PISO_INFRA + Σ COSTO_ARQUITECTURA(i)`. Lee el manifiesto v1 y el ampliado de Fase 3 §3.2, emite costo por arquitectura, **vector de complejidad de §3.1** y veredicto de si cabe. Validado: reproduce exactamente el total derivado por medición (11 856 Mi, 790m).
-- **`dimensionamiento-recursos.md` §6** — descomposición del presupuesto. **Piso de infraestructura 10 224 Mi (86 %), malla de aplicaciones 1 632 Mi (14 %).** Consecuencia: recortar aplicaciones no libera nada; todo el margen está en el piso. Con el piso recortado caben ~28 nodos de aplicación (~7 arquitecturas de 4 nodos) frente a los 12 de la v1, lo que **vuelve alcanzable el hito H6**.
-- **`dimensionamiento-recursos.md` §8** — protocolos de medida para los tamaños que fueron definidos arbitrariamente: **T-S1** (Spark, barrido de límite buscando la rodilla de rendimiento por *lag* de Kafka y duración de micro-batch), **T-B1** (Trino, 2 workers vs. 1 vs. 0 sobre el volumen real de HDFS), **T-K1** (Kafka/HDFS, 3 réplicas sobre un solo disco). El criterio en los tres es *encontrar el punto de operación sin pérdida de rendimiento*, no "usar menos".
-- **`03-fase2...§2.0b`** — bloque explícito para la duplicación de filas (**T-DUP1…T-DUP6**), con hipótesis, protocolo y criterio de cierre. Sigue aplazada hasta después de la migración por decisión del usuario, pero deja de ser una nota suelta. T-DUP1/T-DUP2 son consultas sobre datos ya capturados y pueden ejecutarse sin clúster; T-DUP3 se ejecuta junto con T-S1 para no pagar dos veces la misma corrida.
+
+- `modelo-servicio.py --plazos`: dos pasadas, criterios C1–C3 declarados antes, origen por papel
+  declarado, validación fuera de muestra; escribe `artefactos-fase2/plazos-s1-propuesta.json`.
+- `artefactos-fase2/plazos-s1-2026-12-01.md`.
+
+### Cambiado
+
+- E-69 **superada en lo sustancial**, con el resto de los tres nodos para decidir. T-225 🟡 calculada,
+  sin aplicar. D-2.10 eje B anotado como S1 por cuantil.
+
+## [0.48.0] - 2026-11-30
+
+T-225 sustituye `MEDIDO` y pone B17 a prueba, que no pasa. Se tocaron herramientas y documentos, no el banco.
+
+### Decidido (usuario)
+
+- **El reinicio entra en el estudio.** El reinicio **planificado** pasa a ser perilla de la
+  metodología experimental: **T-236** (nueva, después de T-226), con el ABAB de E-62 y la predicción
+  de T-232 en el mismo montaje. El reinicio **fortuito** —host, OOM, desalojo— **no alimenta ningún
+  modelo**: su hueco y sus 30 min de calentamiento salen del corpus (regla añadida a T-205).
+- E-62 se queda en «probable» hasta T-236; se sigue con T-225 (opción 2).
+
+### Medido
+
+- **El banco a 10 ms** (`modelo-servicio.py --medir` → `artefactos-fase2/medido-10ms.json`): dos días
+  simulados, 2026-11-30 20:30:56–22:30:56, los 25 nodos en `UNIDAD_TRABAJO_MS` 10 verificados en vivo.
+  Tiempo propio con histograma, λ por hora simulada, 5xx por causa. **Cero 5xx** en 32 751 transacciones.
+- **N3–N5 aciertan la media y fallan la cola**: 11 % de error en la media, **−41 %** en el p99. Una
+  simulación CFS + bucle de eventos (`tools/fase2/t225-prototipos/des.py`) con λ efectiva × 0,6
+  deja el p99 en +7 % de sesgo. `cpu.max.burst` = 0 en los nodos.
+- **B17 degenera en B16 con los plazos declarados (E-69).** El tiempo propio vale ≈ `1000·ρ/λ` ms sea
+  cual sea la perilla: `front-c` y `edge-d` no pasan del 5 % de su plazo con ρ = 0,5 al pico. Leído
+  sobre el margen propio, f = 0,2 da 0 / 0,31 / 0 / 0 %. Con plazos derivados de lo medido (S1),
+  m = 2,5 da 0,33 / 8,71 / 1,20 / 0,76 %, concentrado en los cuatro pesados. Artefacto:
+  `artefactos-fase2/b17-alcanzabilidad-2026-11-30.md`.
+- **N12 superada** para el reloj actual: pico por hora simulada 2,6–3,0× la media, no 1,5–1,6×.
+
+### Cambiado
+
+- **D-2.10 eje B reabierto** (E-69); A1 y C5 no cambian. T-225 🟡 **bloqueada por decisión**.
+- `modelo-servicio.py`: `--medir` escribe el JSON (antes imprimía una consulta para copiar a mano),
+  con `--desde`, `--hasta`, `--datos`; se retira la consulta muerta. Del plan de T-225 se retira
+  «modelar el trabajo en trozos de la unidad»: el motor quema `W` continua en rebanadas de 2 ms.
+- Fase 2: 54 % (✅17 🟡4 ⬜14 de 35; entra T-236). Lección 22 en `ESTADO-ACTUAL.md`.
+
+## [0.47.0] - 2026-11-30
+
+Paso 0 del camino crítico (T-235), con el primer arreglo de T-225. Se tocaron herramientas, no el banco.
+
+### Medido
+
+- **El kernel nuevo no movió `E[S]` en conjunto** (T-235): el día simulado posterior al reinicio,
+  pasados 30 min de calentamiento, se desplaza **+0,38 %** (mediana de 25 nodos) con una dispersión
+  entre días de 2,11 %: **z = +0,21**. Calentamiento medido en tramos de 10 min: sesgo positivo hasta
+  el minuto 20–30, desaparecido en el 30–40.
+- **Cada reinicio de un pod sortea un nivel de `E[S]` que el nodo conserva días** (**E-68**). Tras el
+  reinicio con kernel nuevo, 8 nodos con |z| > 2 (control: 1 por día); tras el del **2026-11-09 con el
+  mismo kernel**, 4, con las mismas magnitudes (±10–18 %). `basket-c` y `price-c` salen en los dos con
+  signo contrario. Artefacto: `artefactos-fase2/kernel-y-reinicios-2026-11-30.md`.
+- Los cinco huecos de ingesta de E-63 coinciden uno a uno con apagados del host (`journalctl
+  --list-boots`).
+
+### Corregido
+
+- **`verificar-unidad.py`, dos defectos (E-65).** (1) Mide por defecto el **tiempo propio** de cada
+  nodo —menos sus hijos en la transacción, suma en serie y máximo en paralelo, modo leído del clúster—;
+  validado con el A/B de E-62: solo `payments-api` sale fuera (+16,9 %), `orders-api` −0,1 %,
+  `catalog-api` +3,1 %, signos *p* 0,043 → 0,23. (2) **El modo por filas sobreafirma**: su control
+  negativo —una frontera falsa sin cambio— dio 8 nodos «fuera» y *p* < 0,0001. Nuevo `--dias N`: un
+  día simulado completo por observación, z entre días y tasa de falsas alarmas calibrada. También
+  `--calentamiento`, `--hasta` y `--total`.
+- **E-62 rebajado de probado a probable.** El A/B cambió la unidad **y reinició** el nodo; con E-68 eso
+  es un confusor. A favor de la unidad: los reinicios de `payments-api` sin cambio lo movieron +4,5 % y
+  −0,4 %. Lo decide un ABAB con reinicios placebo, no autorizado. T-228 no se reabre. Nota añadida a
+  `veredicto-ab-unidad-2026-11-17.md`.
+- **`modelo-servicio.py` (T-225):** el cuello es el de **holgura mínima** (E-57), el mismo criterio
+  que las campañas — en `arq-a` pasa de `catalog-api` a `payments-api`. El comentario que daba la
+  tabla `MEDIDO` (15 ms, 2026-10-25) por válida sin volver a medir se corrige: E-62 lo refutó. El modo
+  `--ventana` avisa de que está superado.
+
+### Añadido
+
+- **T-235** (Fase 2, ✅): el paso 0 del camino crítico. **E-68** en el registro. Lección **21** en
+  `ESTADO-ACTUAL.md`. T-214c gana la razón de ser imprescindible; T-225 pasa a 🟡.
+- Fase 2: **53 % → 56 %** (✅17 🟡4 ⬜13 de 34).
+
+## [0.46.0] - 2026-11-30
+
+Reescaneo de la Fase 2 contra el banco vivo. Solo documentación: el banco no se tocó.
+
+### Medido
+
+- **El host se reinició el 2026-11-30 a las 19:57:37 UTC y arrancó con otro kernel**
+  (`7.0.0-42` → `7.0.0-44`, instalado el 11-06). Hueco de ingesta de 3 min 18 s, los 49 pods
+  reiniciados a la vez, reloj simulado continuo. Es la **sexta exclusión** del corpus y una
+  **frontera de configuración**, porque E-62 mostró que `E[S]` depende de cómo corta la cuota el
+  planificador del kernel. Registrado como **E-66**.
+- **El banco corre en una máquina virtual KVM/QEMU** (`systemd-detect-virt` → `kvm`; la VGA de `lspci`
+  es `1234:1111`, la emulada de QEMU). Responde a la pregunta abierta de **D-K**: la GPU no falta en
+  el equipo, **no se le pasa a la VM**. Opciones: *passthrough* PCI o entrenar fuera de la VM.
+- **La línea base de error es ≈ 0, no 0** (**E-67**): 14 filas 5xx en 23 279 955 (13,7 días) son
+  8 eventos de conexión cortada en Envoy (`flags_envoy = UC`), 3 de ellos propagados como
+  `dependencia` por la cadena y uno visto solo desde el llamador. E-17b funcionó: ninguno queda sin
+  atribuir. Es una cuarta clase en la mezcla de T-214d. Hipótesis sin verificar: carrera de
+  *keep-alive* entre Envoy y la app.
+- **El caudal por arquitectura no es igual**: 1,17 / 1,13 / 1,07 / 1,02 transacciones e2e por segundo
+  en `a`/`b`/`c`/`d` (15 % entre extremos, objetivo de T-224 ±2 %). Línea de partida de T-224.
+- Corpus: **76 413 230 filas**, 4,42 GiB.
+
+### Corregido
+
+- **Fase 2, T-227:** la celda tenía las reservas de **antes de E-58** (75/80/60m, sumas
+  320/360/675/725m). Las vigentes —manifiesto y pod, verificadas— son **80/70/50/110m** por papel y
+  **310/310/590/660m** por arquitectura.
+- **Fase 2 §2.5, tabla de la ventana de operación: marcada como SUPERADA.** Estaba en la unidad de
+  15 ms (la `carga` de hoy es ×1,5), calibraba `catalog-api` como cuello de `arq-a` cuando desde
+  T-222/E-57 es `payments-api`, y buscaba la banda bajando `en_vuelo`, que D-2.7 convirtió en raíl.
+  T-214a no toma valores de ella; los emite T-225. La conclusión «no hay cambio de topología
+  pendiente en `arq-a`» queda **reabierta** para T-225. Los números se conservan como razonamiento
+  del 2026-10-25.
+- **Fase 2, Definition of Done** (congelada desde la 0.33.0): el punto 4 exigía «una sola
+  `causa_error` declarada», contra **D-2.5** (cerrada el 11-10: la mezcla se mide). Reescrito, y el
+  cierre ya no dice que queden decisiones de §2.7 por tomar: están todas cerradas.
+- **Fase 2, T-214b:** el ciclo de medición cae entero a un lado de cualquier reinicio o cambio de
+  kernel, y se descarta el calentamiento posterior.
+- `ESTADO-ACTUAL.md`: «error de línea base 0» → ≈ 0 con E-67; «cinco huecos» → seis; revisiones de
+  Helm 23 → 25; nueva condición (5), frontera de kernel; la condición (4) y el aviso de GPU recogen
+  la VM; §4 avisa de que T-225 emite en unidades de 10 ms y sobre `payments-api`; lección **20**.
+- `README.md`: el registro decía `E-1…E-64` (desfasado desde la 0.45.0) → `E-1…E-67`.
+  `00-DICCIONARIO.md`: `E-1…E-65` → `E-1…E-67`.
+
+### Verificado
+
+- Coinciden con lo declarado: unidad 10 ms en 25/25 nodos; `/api/estado` publica la cuota leída del
+  cgroup (`payments-api`: `cuota_ms` 40, `holgura_k` 0,533); `ResourceQuota` y 4 `NetworkPolicy` en
+  cada arquitectura; generador `2.2` con `CICLO_SEMANAL=0` y solo curva `laboral` en `banco.reloj`;
+  Prometheus sin desplegar (T-232); `banco.campanas` sin columnas de ahogo (T-233); 1 de 68 campañas;
+  `banco.datasets` vacío; `ventanear.py` sin la regla de T-205.
+- **T-211 posiblemente cumplida:** el chart despliega sin `scenario` y solo queda la salvaguarda de
+  `manifiesto-a-values.py`, que rechaza el campo. No se cierra sin decidir si esa salvaguarda es resto
+  o protección.
+
+## [0.45.0] - 2026-11-17
+
+### Medido
+
+- **E-62 cerrada por su propio A/B, y el resultado es que la unidad NO es neutra.** `payments-api` de
+  `arq-a` corrió a `unidadMs` 15 con `carga.media` 5,0 entre las **02:19:42 y las 03:43:06 UTC** —
+  trabajo absoluto idéntico, **75 ms exactos** a los dos lados, comprobado en decimal — y el tratado
+  salió **+15,1 %** (128,60 → 148,06 ms) contra un ruido de ±3,3 %. **No es calentamiento del JIT**,
+  que era la hipótesis que ganó en E-52: normalizado por fase, el desvío va de **+14,3 % en el minuto
+  0 a +20,8 % en el minuto 70** — un escalón plano, no la curva que baja de un transitorio —, y
+  `auth-api`, el control de al lado, se queda **plano en cero** los 80 minutos, lo que descarta
+  también la deriva del host. Artefacto:
+  **`artefactos-fase2/veredicto-ab-unidad-2026-11-17.md`**.
+- **Los otros dos nodos «fuera de banda» de `arq-a` son el mismo efecto contado tres veces.** La zona
+  es una cadena pura y `time_transaction` incluye la espera aguas abajo, así que mover el tratado
+  mueve a sus **llamadores**. Con las probabilidades del propio manifiesto la cuenta cierra sola:
+  `orders-api` observado **+8,90 ms** contra 0,5 × 19,46 = **+9,73** esperado; `catalog-api` **+4,23**
+  contra 0,4 × 8,90 = **+3,56**; y `auth-api`, el único que está **debajo** del tratado, **+0,05**
+  contra **0,00**.
+- **El mecanismo, y no es el que se esperaba: no es *cuánto* ahoga la cuota, es *dónde corta*.** Con
+  la unidad gruesa el nodo se ahoga **menos veces** (**20,9 %** de periodos frente al **25,9 %** que
+  E-45 midió a 10 ms) y cada ahogo le cuesta **más** (**50,7 ms** de espera frente a **38,0**). La
+  cuota de `payments-api` es `q` = 400m ÷ 10 = **40 ms**, y **40 es múltiplo exacto de 10 y no de 15**:
+  con trozos de 10 ms la cuota se agota en la **frontera** de un trozo, con trozos de 15 ms se agota
+  **dentro** de uno. Es el término de cuota **discontinuo** que **E-45** ya había declarado, visto por
+  primera vez en un A/B controlado.
+
+### Corregido
+
+- **El checkpoint de T-228 no estaba sin cumplir: era inválido.** Estaba escrito como «`E[S]` por nodo
+  dentro del ±5 %, que es **la prueba de que solo cambió la unidad**», sobre la premisa de que
+  conservar `media × unidad` conserva `E[S]`. **Esa implicación es falsa y ahora está medida.** El
+  checkpoint se sustituye por **«unidad uniforme en los 25 nodos y `E[S]` medido»** — que es lo que
+  **D-2.8** cubre y lo que de verdad hace falta para comparar arquitecturas entre sí: uniformidad, no
+  neutralidad. **T-228 pasa a ✅** y nada de la calibración se cae.
+- **E-65 — la prueba de signos de `verificar-unidad.py` trata un grafo de llamadas como 25 muestras
+  independientes.** Imprimió «**SESGO SISTEMÁTICO: no es ruido**» (18 de 25 positivos, *p* = 0,043)
+  cuando lo que había era **un** nodo tratado propagando hacia arriba. Contando la cadena de `arq-a`
+  como **una** observación: **16 de 23, *p* = 0,093**, compatible con ruido; sin `arq-a` entera, 15 de
+  22, *p* = 0,134. La conclusión de E-52 se sostiene por otra vía —allí los 25 pods se reiniciaron, así
+  que el calentamiento era independiente en cada uno—, pero **el estadístico seguía siendo el
+  equivocado**. Arreglo pendiente: descontar el tiempo aguas abajo, declarar cada cadena como una
+  observación, o restringir la prueba a nodos hoja.
+- **El eje de ventana estaba escrito con los números de antes de la corrección de E-64** en
+  `ESTADO-ACTUAL.md §6` y en `00-DICCIONARIO.md` (D-2.12 decía «300/900/1 800 s»). Son
+  **150/300/600 s**, que son los peldaños que salen de los suelos medidos.
+
+### Añadido
+
+- **T-232 hereda una hipótesis falsable, que es la mejor razón que ha tenido para existir.** Si lo que
+  manda es la divisibilidad de `q` entre la unidad, el efecto debe **aparecer** en `pricing-api` y
+  `price-c`, cuya `q` = 35 ms no es múltiplo ni de 10 ni de 15; y el estadístico que discrimina es la
+  **espera por ahogo**, no el porcentaje de periodos. **cAdvisor ya publica las dos.**
+- Lecciones **18** («conservar la magnitud total no conserva el efecto cuando hay una frontera de por
+  medio») y **19** («una prueba de independencia sobre un grafo de llamadas mide la topología, no el
+  efecto») en `ESTADO-ACTUAL.md §7`.
+
+### Verificado
+
+- **Línea base restaurada y homogénea:** `unidadMs` 10 y `carga.media` 7,5 en `payments-api`, **cero
+  anotaciones `banco/unidad-override`** en todo el clúster, solo ese nodo rodó. `arq-a` por la revisión
+  25; `b`/`c`/`d` sin tocar desde el 11-10 (7 d). Corpus **53 119 539 filas**.
+- **El error de los últimos 30 min no es 0 sino 0,0048 %, y está explicado:** son **3 `503` en
+  `orders-api` dentro de los 3 s del redespliegue de reversión**, o sea la ráfaga de `maxSurge: 0` que
+  **E-60** ya tiene escrita. No es un cambio de régimen.
+- **La ventana del A/B queda declarada como tramo excluido del corpus** (`ESTADO-ACTUAL.md §2`,
+  punto (3)): entre las **02:19:42 y 03:43:06 UTC** `arq-a` tuvo un nodo a otra unidad y dos con la
+  latencia desplazada por propagación. Es lo que `ab-e62-registro.json` existe para permitir, y lo
+  contrario de la inhomogeneidad silenciosa de **E-17**.
+- **Fase 2 al 53 %** (✅16 🟡3 ⬜14 de 33). La cifra se movió **dos veces el mismo día y en sentidos
+  opuestos**: bajó a 52 al cerrar T-223 (que destapó T-232/233/234) y subió a 53 al cerrar T-228.
+
+## [0.44.0] - 2026-11-17
 
 ### Decidido
-- **Recorte D aprobado:** se eliminan los 3 `consumer-test` (−384 Mi). **Costo asumido y registrado:** se pierde la validación externa de las trazas contra Kafka y la verificación pasa a depender de los logs de Spark — el componente que escribe pasa a ser el que testifica. Tarea compensatoria **T-D1** abierta.
-- **Recorte B NO aprobado:** no se reduce Trino a un nodo sin medir antes. Objeción del usuario: riesgo de degradar el rendimiento de lectura/escritura. Nótese que Trino no está en la ruta de ingesta pero sí en la de consumo (Fase 5 construye datasets con consultas, Fase 6 alimenta dashboards): es un compromiso de productividad, no de validez, y se decide con números (T-B1).
 
-### Actualizado
-- **Disco del host: 98 GiB → 342 GiB (290 libres).** La proyección de captura pasa de ~186 a ~320 días: el horizonte largo de entrenamiento de Fase 7 §3.4 deja de estar limitado por el almacenamiento. El almacenamiento **deja de ser restricción de diseño**; la RAM sigue siéndolo.
-- Helm instalado (v3.21.4) — cierra T-006.
-- Condición de H2a ampliada: el presupuesto debe expresarse como modelo de capacidad y los tamaños arbitrarios de Spark y Trino deben estar medidos.
+- **T-223 — el ahogo de cuota es parte del instrumento, no del fenómeno: opciones A + C.** Se audita
+  y se etiqueta, pero **no entra como canal en `banco.series`**, de modo que el grafo de GDN y la
+  dimensión de entrada de Fase 7 no se tocan y la comparación entre arquitecturas sigue siendo la
+  misma comparación. **B queda anotada como ablación posterior** — «¿mejoran los cuatro detectores si
+  se les da el canal de ahogo?» —, que es un resultado en sí mismo en vez de un cambio de esquema a
+  mitad de camino. Abre **T-232** y **T-233**.
+- **La indicación del usuario sobre Prometheus no es una idea nueva: es `D-F`**, decidida hace
+  tiempo y nunca desplegada. Las dos cosas se hacen una sola vez, y eso abarata la opción A:
+  comprobado contra el clúster, el kubelet de k3s **ya publica** por contenedor
+  `container_cpu_cfs_throttled_periods_total` y `container_cpu_cfs_periods_total`, con CPU y memoria
+  al lado. O sea que el ahogo que T-223 quería instrumentar **ya se está publicando y nadie lo
+  recoge**. Lo que falta es el ***join***, que es **R-3** y sigue abierta.
+- **D-2.12 CERRADA: el reloj se queda en 150.** Las campañas no se aceleran —una de 1 800 s dura
+  1 800 s con cualquier reloj—, así que lo único que la aceleración acortaba era la captura de
+  ciclos, y eso no compensa regenerar los 68 descriptores ni empeorar el confusor de fase de D-2.9
+  justo antes de calibrar. El **caudal** (T-224) espera a después de T-226. **El ancho de ventana
+  pasa a ser un eje que se barre** (T-234).
+- **E-62 — salida (b): A/B de un solo nodo**, aplicado el 2026-11-17 a las 02:19:42 UTC.
 
-### Pendiente
-- **T-007**: `sudo kill` del proceso huérfano y arranque de k3s. Requiere al usuario. Único bloqueante de H2a, y H2a bloquea todo lo demás.
+### Añadido
 
-## [0.7.0] - 2026-08-22
+- **`artefactos-fase2/decisiones-tomadas-2026-11-17.md`** — las tres decisiones resueltas, con lo que
+  cambia cada una y el trabajo que abre.
+- **`artefactos-fase5/suelo-de-ventana-2026-11-17.md`** — **E-64**, el rango viable del ancho de
+  ventana, medido.
+- **`banco-v2/tools/fase2/ab-unidad.py`** — el A/B de un nodo de E-62: reescribe la unidad de un
+  único nodo dividiendo su `carga.media` por el mismo factor, comprueba en decimal exacto que el
+  trabajo absoluto no se mueve, deja el instante por escrito en
+  `artefactos-fase2/ab-e62-registro.json` y revierte con `--revertir`.
+- **`banco-v2/tools/ventaneo/barrido-ventanas.py`** — cuenta filas por cubo sobre `banco.trazas` y
+  dice, para cada zona, granularidad y ancho, cuántas entidades pasan T-038. No ventanea ni escribe
+  nada: es lo que hay que mirar **antes** de gastar una pasada de `ventanear.py`.
+- **Precedencia por nodo de `UNIDAD_TRABAJO_MS`** en el chart (`10-malla.yaml`), solo para el A/B, y
+  con una anotación `banco/unidad-override` que delata desde fuera a un nodo fuera de la línea base.
+  Verificado que la línea base **renderiza exactamente el mismo manifiesto que ya corría** y que el
+  A/B difiere en **cuatro líneas, todas del mismo nodo**.
+- **T-232, T-233, T-234** en la Fase 2.
+
+### Medido
+
+- **E-64 — el rango viable del ancho de ventana, y por qué casi sale mal.** Suelo (T-038, `p05 ≥ 20`
+  filas por ventana, **condicionado a la fase del ciclo** como quedó declarado el 2026-09-15):
+  **150 s** por servicio, **600 s** por arista o por endpoint nominal. **Los 300 s que el plan ya
+  usaba quedan confirmados** para la granularidad A, con `p05` de 101 a 518. Techo (amplitud del
+  ciclo que sobrevive a la media móvil del ancho, medida sobre el perfil horario real): 600 s se come
+  el **2 %**, 900 s el **3 %**, 1 800 s el **15 %**, 3 600 s el **100 %**. **600 s es el único ancho
+  que sirve para las tres granularidades a la vez.**
+- **El aviso de método que va con E-64, y vale más que las cifras.** Medido **sin** condicionar a la
+  fase —valle incluido— el suelo salía en 900 y 1 800 s, la ventana del plan quedaba fuera de
+  criterio en tres de las cuatro arquitecturas y la conclusión era alarmante. Era falsa: T-038 está
+  declarado condicionado a la fase porque **el valle falla por diseño**, y aplanarlo le quitaría al
+  experimento su parte más informativa. El número salía, la tabla se veía bien, y lo que estaba mal
+  era qué población se había medido.
+- **Lo que E-64 le da a T-205**, instrumentada desde el 2026-10-05 y aún sin aplicar: la ventana del
+  valle **se marca, no se tira**; las **rutas malformadas** no se evalúan con T-038 —son raras por
+  diseño, 24 entidades con `p05 = 1` a cualquier ancho— y van como recuento; y hace falta declarar
+  **qué fracción de solape** hace «anómala» a una ventana que cruza el borde de un segmento de
+  campaña, porque con 300 s buena parte de ellas lo cruzan.
 
 ### Corregido
-- **Apagado ordenado (SIGTERM) en los 4 servicios propios — se levanta el bloqueante de H2a registrado en v0.6.0.** La causa raíz resultó más amplia que la falta de un manejador en `generic-app`: el kernel **no aplica la acción por defecto de una señal al PID 1**, de modo que cualquier proceso que sea PID 1 de un contenedor y no instale manejador propio *descarta* SIGTERM y acaba muriendo por SIGKILL. Eso explica de una sola vez los tres códigos de salida observados en el apagado del v1 (1 = npm como PID 1 no propaga la señal; 137 = Python y `sh` la descartan; 137 de `hive-metastore` = no es defecto de código, sino plazo de gracia insuficiente).
-- Cambios: `generic-app` pasa a `CMD ["node","index.js"]` (npm dejaba de propagar la señal) y gana drenado ordenado — readiness a 503, espera de propagación de 5 s, `server.close()` + `closeIdleConnections()`, salida 0, con red de seguridad a los 20 s — más un endpoint `/api/ready` y `keepAliveTimeout` explícito para el sidecar Envoy. `traffic_generator.py` usa `loop.add_signal_handler` y cancela sus motores ordenadamente. `synchronizer.sh` y `compactor/entrypoint.sh` usan `trap` con esperas interrumpibles (`sleep & wait`).
-- Verificado con `docker stop -t 30`: `generic-app` de salida 1 a **salida 0 en 5,2 s** drenando una petición en vuelo (HTTP 200) y devolviendo 503 en readiness durante el drenado; generador de tráfico de **30 115 ms/SIGKILL a 121 ms/salida 0**; sincronizador de SIGKILL a **108 ms/salida 0**; compactor **98 ms/salida 0**. Detalle y tablas en `artefactos-fase3/preparacion-migracion.md` §5.
+
+- **Un criterio mal puesto en el artefacto del 2026-11-14:** el de «≥ 24 puntos por periodo» iba
+  sobre el **ancho** de la ventana y va sobre el **salto** (`--stride`), que es quien da la
+  resolución de la serie cuando las ventanas se solapan. `ventanear.py` ya lo soportaba.
+- **Granularidad C medida con la expresión equivocada** en el primer barrido: copiada en vez de
+  importada del catálogo, daba 33 338 «aristas» de una observación cada una en lugar de las 6 del
+  manifiesto. El aviso estaba escrito en `catalogo.py`, en el comentario de esa misma granularidad.
+  Corregido importando `GRANULARIDADES`.
+- **Ventanas truncadas contadas como ventanas**, en el mismo barrido: al condicionar por fase estaba
+  filtrando **filas** y no **ventanas**, así que los cubos del borde de la fase activa quedaban a
+  medias y el `p05` medía el borde. Se notó porque el resultado no era monótono —ventanas más anchas
+  con `p05` más bajo, que es imposible—. Corregido descartando la ventana truncada, que es lo que
+  `ventanear.py` ya hace en su `HAVING`: una ventana a medias no es un dato malo, es que no es una
+  ventana.
+
+## [0.43.0] - 2026-11-14
+
+### Resuelto
+
+- **E-52 CERRADA: el sesgo sistemático de `E[S]` no existe, y con eso cae el bloqueo del camino
+  crítico de la Fase 2.** La ventana tranquila que el checkpoint de T-228 pedía llegó sola: el banco
+  corrió **3 d 21 h sin que nadie lo tocara** —unos 92 días simulados—. Repetida la medición con
+  `--atras 72 --min-n 500` (n de 10⁵ por lado, contra 10³ antes), la prueba de signos da **p = 1,00**:
+  12 de 25 desvíos positivos. Las dos medidas anteriores (p = 0,019 y p = 0,23) eran el **transitorio
+  de calentamiento del JIT**, que era la hipótesis (1). **T-225 ya puede calibrar.**
+- **T-230 CERRADA (✅).** Faltaba la comprobación en el corpus y ahora hay 13 semanas simuladas para
+  hacerla: `banco.reloj` da `curva = laboral` en **los siete** días simulados —sábado y domingo
+  incluidos—, `f_dia` promedia 1,00 en los siete, y el volumen de trazas por día simulado va de
+  898 611 a 978 121, **±4,3 % sin valle en los días 5 y 6**, donde el `FACTOR_DIA` viejo dejaba −15 %
+  y −25 %. El atípico `festivo` tampoco puede salir: con `CICLO_SEMANAL=0` el sorteo solo emite `pico`.
+- **El régimen de cuota de T-229, replicado sobre 3 d 21 h.** Con los 25 pods de la misma edad los
+  contadores acumulados de `cpu.stat` sí son comparables, y dan la misma ley: **Spearman `k` ↔ %ahogo
+  = −0,954** (contra −0,952 por deltas) y el codo en `k ≈ 1` —los **9** nodos con `k ≤ 1,11` se ahogan
+  ≥ 8 %, los nueve—. No era un transitorio.
+
+### Corregido
+
+- **E-61 — `verificar-unidad.py --cambio` solo aceptaba una forma de fecha.** `2026-11-10T04:30`
+  —ISO 8601 legítimo— entraba crudo en el SQL y el error lo daba ClickHouse (`Code 41`), hablando de
+  SQL y no del argumento. Añadido el normalizador `instante()`: ISO con o sin `T`, con o sin segundos,
+  con `Z` o desplazamiento, o la fecha sola; y si no lo entiende **aborta la herramienta listando las
+  formas válidas**. De paso el valor deja de entrar crudo en la consulta.
 
 ### Añadido
-- **Hallazgo secundario: las sondas de salud pasaban por el middleware de comportamiento simulado.** En escenario `DEGRADED` (+3000 ms) una probe de Kubernetes (`timeoutSeconds: 1` por defecto) fallaría y el kubelet reiniciaría un pod que solo estaba *simulando* degradación — el orquestador inyectando un fallo encima del escenario observado. Corregido excluyendo `/api/health` y `/api/ready` del middleware; medido: 1,9 ms y 1,8 ms frente a 3125 ms de `/products` en el mismo contenedor. No altera las trazas (el generador solo ejercita `/products`, `/checkout`, `/validate`).
-- Consecuencias para los manifiestos de la v2 (bitácora §5.5): `terminationGracePeriodSeconds` por defecto basta para las apps pero **no** para Hive Metastore ni Spark; liveness y readiness deben apuntar a rutas distintas; y las **12 imágenes `zoneN-<app>-app` se sustituyen por una sola `generic-app:2.0`** parametrizada por entorno — eran builds separados del mismo contexto, ya diferenciados solo por variables. El inventario a importar en containerd baja de 28 a 17 imágenes.
-- Runtime de clúster elegido por el usuario: **k3s nativo**.
 
-### Añadido *(dimensionamiento)*
-- **`artefactos-fase3/dimensionamiento-recursos.md`** — `requests`/`limits` de las 17 plantillas de pod del banco, derivados de las 19 muestras de la línea base (p95 × 1,10 para requests, máximo × 1,50 para limits, media en milicores para CPU). Cierra el ítem de checklist abierto en v0.5.0. Reproducible con el nuevo `tools/banco-metrics/derivar_recursos.py`.
-- **Hallazgo: el banco v2 no cabe en el host una vez se suma Chaos Mesh.** La suma de `requests` es **11,58 GiB** frente a **~12,0 GiB** disponibles tras el overhead de k3s: caben 400 Mi de margen, y Chaos Mesh (obligatorio por D-4.1) necesita 300-500 Mi. En Compose la sobresuscripción se pagaba en swap de forma invisible; Kubernetes la convierte en pods `Pending`. Documentadas 4 opciones de recorte con su ahorro medido, ninguna de las cuales toca las 3 zonas × 4 aplicaciones; recomendación B+D (9,52 GiB). **Requiere decisión del usuario.**
-- Confirmado desde otro ángulo que el recurso escaso es la RAM y no la CPU: el banco completo pide **0,79 de los 8 núcleos**.
-- Recomendaciones de configuración derivadas: **no fijar `limits.cpu`** en ningún pod (la cuota CFS frena el contenedor y añade latencia de cola indistinguible de una latencia inyectada; y sobra CPU por un factor de 9 — si hace falta simular saturación, se hace con `StressChaos`, que sí queda en el ground truth), **sí fijar siempre `limits.memory`** (un pod sin techo arrastra al nodo entero a paginar y degrada todo a la vez), y asignar clase **Guaranteed** a los componentes con estado (HDFS, Kafka, Postgres, Spark) para que el kubelet no los desaloje, ya que cada desalojo inyecta un fallo que el experimento no pidió.
+- **`artefactos-fase2/decisiones-pendientes-2026-11-14.md`** — las dos decisiones que quedan (T-223 y
+  D-2.12) con sus opciones, el coste de cada una y una recomendación razonada, más la tercera pequeña
+  (E-62). Incluye la corrección de un malentendido: **acelerar el reloj no acorta las campañas**, solo
+  la captura de ciclos.
+- **E-62 — un redespliegue entrelazó dos cambios y dejó un checkpoint indecidible.** El del 11-10
+  aplicó T-228 (unidad) **y** T-227 (reservas de los 25 nodos) en la misma ventana de 4 minutos, y los
+  dos mueven `E[S]`. Quedan 18 de 25 nodos dentro de ±5 % y 7 fuera **en las dos direcciones**, sin
+  sesgo global, y el efecto de la unidad ya no es separable del de la reserva en este corpus. Dos
+  salidas planteadas, y la regla que queda: **un cambio por redespliegue, cuando el redespliegue es el
+  instrumento de medida**.
 
-### Pendiente
-- **Instalar k3s como servicio systemd e instalar Helm — requiere `sudo` con contraseña, que el agente no puede aportar.** Es ahora el bloqueante activo de H2a.
-- Decidir el recorte de infraestructura de §6 de `dimensionamiento-recursos.md`; re-medir `spark-processor` con el límite elevado; re-derivar los valores con una corrida bajo carga de experimento.
-- Las 12 imágenes `zoneN-*-app:latest` de la v1 conservan el defecto de SIGTERM: si se reanuda el banco v1, hay que reconstruirlas.
-- Todo lo pendiente de v0.6.0 salvo el bloqueante de SIGTERM.
+### Auditoría de la documentación (desfases encontrados y arreglados)
 
-## [0.6.0] - 2026-08-21
+- **`ESTADO-ACTUAL.md` reescrito** contra el banco vivo del 2026-11-14. Cambios de fondo, no de forma:
+  - **El corpus tiene CINCO huecos de ingesta, no uno (E-63).** El plan solo declaraba el de 186,7 h; hay
+    además uno de **68,5 h** (09-28/10-01), uno de **28,8 h** (10-28/30), y dos menores. Son ≈ 293 h
+    de las 1 150 que abarca el corpus, y **los cinco** tienen que entrar en la regla T-205.
+  - **⚠️ La GPU no responde, y D-K queda reabierta.** `nvidia-smi` falla, los módulos están sin cargar y `lspci` **no muestra
+    ningún dispositivo NVIDIA**. El plan daba **D-K** por resuelta desde el 2026-10-04 con la RTX 3060
+    «conectada y libre». **D-K queda reabierta**, y afecta al presupuesto de la Fase 7.
+  - La tabla de arquitecturas cambia de columna: «nodo más cargado» decía que su criterio era «el que
+    usan las campañas», y desde **T-222** eso es falso —las campañas eligen por **holgura mínima**—.
+    Ahora la tabla publica los **cuatro papeles** con la `k` del cuello.
+  - Dos vectores distintos de «saltos esperados» convivían sin distinguirse: los **declarados**
+    (1,760/4,000/6,006/7,077) y los **medidos** (1,74/3,97/5,90/6,94), que son los que decidieron el
+    eje A. Ahora dice cuál es cuál.
+- **Encabezado de la Fase 2 reescrito.** Decía «FASE 2 NO COMPLETADA, en pausa» con los cuatro
+  mecanismos «no iniciados» y la pausa pendiente de H2a: contradecía el cuerpo del propio documento
+  desde hacía meses. Los cuatro mecanismos existen; lo que falta es la línea base. De paso se renombran
+  **M-2.0…M-2.4** para deshacer la ambigüedad de `§2.x`, que se usaba a la vez para secciones del
+  fichero y para mecanismos de `PlanTrabajo.txt`.
+- **Citas de `fichero:línea` que habían derivado:** `40-gateway-observabilidad.yaml:321` → `:324`,
+  `values.yaml:101` → `:121` (y «hoy 15 ms» → **10 ms**, que llevaba desfasado desde T-228),
+  `index.js:108-130` → `:180-190`, `ejecutar-campana.py:383` → `:462`, `10-malla.yaml:31` → `:33-45`.
+- **Cuentas desfasadas:** el README anunciaba «errores conocidos (E-1…E-48)» con 61 registrados, y
+  «las **once** fórmulas» con trece en el manual (N1–N12 más N2b). La evaluación archivada decía «el
+  plan va por 0.30.0».
+- **Herramienta nueva `sellar-cabeceras.py`** y las 17 cabeceras selladas: **todas** declaraban una
+  versión del plan anterior a su última edición —la Fase 2 decía 0.17.0 (2026-09-09) habiéndose editado
+  el 11-10—, que es la regla 4.1 incumplida en silencio (E-12). Ahora se sella desde el `CHANGELOG`,
+  no a mano.
+
+## [0.42.0] - 2026-11-10
+
+### Hecho
+
+- **T-229 ✅ completa.** Además del régimen (0.41.0), las otras dos partes:
+  - **Suelo práctico de `umbral.cpu`**, medido bajando el techo de `archive-d` por escalones y
+    restaurándolo (`tools/fase2/suelo-cpu.py`, ventana 03:40:32–03:45:40 UTC anotada por E-17): a
+    **100m** la sonda `/api/health` ya tarda **99 ms**, a 50m **199 ms**, a 20m **799 ms** contra su
+    `timeoutSeconds: 1`, y a **10m 2 000 ms** — el doble del tiempo de espera, o sea el contenedor
+    moriría por su propia sonda. **Dos suelos: supervivencia ≈ 20m y MEDICIÓN ≈ 100m**, y el que manda
+    es el segundo: por debajo, la latencia de la sonda deja de ser despreciable frente al `E[S]` de 5 ms
+    que se mide. La rama (ii) de **E-50** —techos de ~21m— queda **un factor 5 por debajo** del suelo de
+    medición: muerta con número.
+  - **Codo del bucle de eventos: no existe a esta carga.** Muestreando `/api/estado` cada 250 ms
+    durante 40 s en los cinco nodos más cargados: `en_vuelo` **máximo 1**, medio 0,013–0,057, contra
+    umbrales de 5–26, y `rechazadas` y `deadlines` **0** en los cinco. `en_vuelo` queda como raíl con
+    los valores de hoy. **Y precisa el enunciado de D-2.7:** la cola que importa es la **del kernel**,
+    no la del bucle de eventos — lo que hace esperar a una petición es la cuota, no otras peticiones
+    delante.
+- **T-227 🟡 — reserva declarada en los 25 nodos y `E-44` cerrado.** Regla **por papel, idéntica en las
+  cuatro**: entrada 80m · intermedio 70m · hoja 50m · pesado (techo > 200m) 110m → núcleo
+  310/310/590/660m. Y `tools/fase2/constantes-entorno.py`, que lee del banco vivo el tramo CFS, la
+  unidad, la aceleración, el origen del reloj, `CICLO_SEMANAL`, la semilla y las imágenes, y las emite
+  en una línea para sellar el corpus. **Lo que queda bloqueado:** `banco.datasets` tiene **0 filas**, así
+  que no hay dataset que sellar hasta que T-205/T-211 escriban el primero.
+- **T-222 ✅ — y eran dos correcciones, no una.** Las **puertas** salen del bloque `trafico` (`arq-a`
+  declara tres y el criterio viejo veía una). Y **el cuello estaba mal elegido (E-57)**: el criterio era
+  «mayor demanda» (N11) y daba `catalog-api` en `arq-a`, con `k` = 1,67 y 2,1 % de ahogo, cuando el nodo
+  que se satura es `payments-api`, con `k` = 0,53 y **25,9 %**. La demanda solo decide la saturación
+  cuando hay cola, y medido **no hay**. Ahora el cuello es el de **menor holgura**: los cuatro pasan a
+  `k` = 0,53 / 0,93 / 0,52 / 0,53 —dispersión **1,8×** frente a 3,2×—, o sea el rol significa lo mismo
+  en las cuatro. **68 campañas regeneradas**: 18 ficheros cambian (4 por el cuello, 14 porque T-228
+  reescaló los `carga.media` que los descriptores derivan), **68/68 validan APLICABLE** y
+  `evaluar-alineacion.py` da **0 fallos y 0 avisos de intensidad**, dispersión ≤ 1,07×.
+- **T-230: `fase_ciclo` en los dos extremos de cada segmento.** Columna `fase_ciclo_fin` en la DDL y en
+  la tabla viva, captura al cerrar, y el lector extraído a `fase_simulada()` para que abrir y cerrar
+  usen el mismo código. Sin esto no había forma de comprobar *a posteriori* si el confusor de fase actuó
+  —una campaña de 1 800 s cruza 12 h simuladas— ni de aplicar F5/F6 sobre el corpus ya capturado.
+
+### Corregido — tres trampas operativas, todas silenciosas
+
+- **E-59 — con `maxSurge` al 25 %, `arq-c` y `arq-d` no pueden completar un despliegue rodante dentro
+  de su propia cuota.** `replicas: 1` y el 25 % redondea a un pod extra; la quota de `requests.cpu` son
+  1200m y esas dos arquitecturas operan a 955–1065m, así que el relevo da `FailedCreate` y el
+  despliegue **se queda a medias**, con unos nodos nuevos y otros viejos *dentro del mismo bloque*. No
+  lo causaron las reservas nuevas: con los 60m planos, `arq-d` estaba a 1090m y el relevo de 120m
+  tampoco cabía. **Arreglado con `maxSurge: 0` / `maxUnavailable: 1`** en los *deployments* de nodo: se
+  retira el pod viejo antes de crear el nuevo, y el presupuesto por arquitectura conserva su
+  significado en vez de ensancharse.
+- **E-58 — la ResourceQuota de 1200m por arquitectura es el límite real de las reservas.** Un primer
+  intento de T-227 con los valores de `a`/`b` dejó `arq-d` a 110m del techo y rompió su rollout. **Lo
+  que enseña y el plan no decía:** el presupuesto de reserva es **de la arquitectura**, no del nodo, así
+  que una arquitectura más profunda **no puede** dar a cada nodo lo mismo que una de cuatro. La
+  comparabilidad que el banco sostiene es la del **papel dentro del presupuesto**.
+- **E-56 — `helm upgrade --wait --timeout 10m` se queda corto para `arq-d`** y deja la release `failed`
+  aunque todo se haya aplicado. Subido a 20m en `desplegar.sh`.
+
+### Medido / abierto
+
+- **E-60 — cada redespliegue inyecta una ráfaga de `dependencia` en el corpus**, contrapartida de
+  E-59: el nodo desaparece unos segundos y sus llamadores escriben 5xx. Medido en el redespliegue de
+  las 04:26–04:28: **123 filas en `arq-c` (4,27 %) y 73 en `arq-d` (2,21 %)**, todas `dependencia`;
+  **0 en las cuatro** en la ventana posterior. Las dos tasas caen **dentro** de la banda 0,5–2 % de
+  D-2.3, así que se podrían confundir con la línea base que el banco busca. La ventana de todo
+  redespliegue sale del corpus.
+- **E-55 — las reservas son 10–60× el consumo real.** Los 25 contenedores `core` consumen **0,6–12,8
+  miliCPU** cada uno, **122m en total** (0,12 de 8 núcleos); el comentario del chart que justifica los
+  defectos («42m a 106m») **ya no describe el banco**. No se bajan ahora: `requests` fija el
+  `cpu.weight` del cgroup, o sea el peso relativo frente a los coinquilinos cuando el host aprieta, que
+  es justo lo que pasa en una campaña de saturación. Pregunta para **después de T-226**.
+- **Avance de Fase 2: 45 % → 52 %** (✅13 🟡5 ⬜12 de 30 vigentes).
+
+## [0.41.0] - 2026-11-10
+
+### Medido — **el régimen de T-229, fijado**
+
+- **Los dos regímenes de D-2.7 están activos ya, sin tocar nada.** Medido por deltas de `cpu.stat`
+  sobre 180 s en los 25 nodos (`tools/fase2/sondeo-ahogo.py`, artefacto
+  `artefactos-fase2/ahogo-y-regimen-2026-11-10.md`, fase del ciclo: martes 8,6–8,8 h simuladas,
+  `laboral`, `m` 0,82; host a 2,48 de 8 núcleos):
+  - **(i) `W > q`** — 7 nodos (`orders-api`, `payments-api`, `pricing-api`, `price-c`, `search-c`,
+    `order-d`, `payment-d`) con **12,0 % a 34,2 %** de periodos ahogados.
+  - **(ii) agregado** — **15 nodos cuya petición SÍ cabe en la cuota** se ahogan igual, del 0,3 % al
+    16,5 %. **N3 no predice esto**: modela una petición contra la cuota, no la demanda agregada del
+    periodo. `catalog-d` es el extremo: `W` = 19,5 contra `q` = 20 y se ahoga el 16,5 %.
+  - **3 nodos sin ahogo o casi**: `archive-d` (`k` = 4,44), `audit-c` (3,33) y `auth-api` (1,90).
+- **`k` es la perilla, y ahora está medido: Spearman −0,952** entre holgura y tasa de ahogo, sobre
+  los 25 nodos de las cuatro arquitecturas. **Es la base empírica que a B17 le faltaba**: D-2.10
+  eligió una regla única sobre `k` argumentando que el tamaño del nodo se cancela; aquí se ve que dos
+  nodos de arquitecturas distintas con el mismo `k` se ahogan lo mismo.
+- **El codo está en `k ≈ 1`**, la frontera que D-2.10 predijo analíticamente: una tasa de ahogo del
+  10 % pide `k ≤ 1,11`; del 15 %, `k ≤ 1,03`; del 20 %, `k ≤ 0,95`.
+- **E-53 — «no hay nada que se encole» era cierto en el bucle de eventos y falso en el kernel.** La
+  cuota ya es restricción activa en **22 de 25 nodos**, con ocupación del **11–49 % de los periodos
+  activos**. No contradice **E-50** (ahí el denominador es el reloj de pared: dos preguntas distintas)
+  pero **sí corrige su conclusión**: la línea base de error es cero porque el ahogo **no agota ningún
+  plazo** —decenas de ms contra `deadline_ms` de 200 a 3 300—, no porque no haya ahogo. **Consecuencia
+  para T-225: no hay que subir la ocupación a 0,85**, y las dos ramas caras de E-50 —×11 de demanda, o
+  límites de ~21m por nodo— **dejan de hacer falta**. Lo que falta es **plazo**, que es lo que ajusta
+  C5.
+
+### Seguimiento
+
+- **E-52 se aclara: el sesgo sistemático desaparece con muestras grandes.** A las 03:28, tras el segundo reinicio y con 900–2 200 filas por lado, la prueba de signos da **p = 0,23** —compatible con ruido—, lo que apoya la hipótesis del **calentamiento**. Quedan 5 nodos fuera de banda y del ruido pero **en las dos direcciones**, y eso no tiene forma de efecto de la unidad; coincide con una ventana en la que la carga del host subió de 1,17 a 2,48 **por el propio sondeo de ahogo** (50 `kubectl exec`). La comprobación definitiva necesita una **ventana tranquila de un día simulado completo**.
+
+### Corregido
+
+- **E-54 — mi primera versión del sondeo contrastaba N3 con el test equivocado** y declaraba un
+  desvío del −44 %. Exigía que la espera media por periodo ahogado valiera `P − q`, pero eso es la
+  espera de una petición que agota la cuota **exactamente** en el ms `q`; si se agota más tarde la
+  espera es `P − t` con `t > q`. **`P − q` es cota superior, no media**, y N3 ya promedia sobre la
+  fase de llegada. Con el test corregido: ratio medio **0,52**, rango **0,25–0,74**, cota respetada
+  en **20 de 20**. El modelo estaba bien; el test, mal.
+
+### Añadido
+
+- **`tools/fase2/sondeo-ahogo.py`** — el ahogo de cuota por **deltas** (dos muestras: los acumulados
+  desde el arranque del pod no son comparables entre pods de edades distintas, y los 25 se habían
+  reiniciado hacía minutos). Da tasa de ahogo, espera contra la cota `P − q`, ocupación sobre periodos
+  activos y régimen por nodo, con el razonamiento del contraste escrito en la cabecera para que la
+  próxima lectura no repita el error de E-54.
+- `artefactos-fase2/ahogo-y-regimen-2026-11-10.md` — la tabla de los 25 nodos y las cinco
+  conclusiones, con la fase del ciclo y la carga del host declaradas.
 
 ### Cambiado
-- **Fase 2 marcada explícitamente como NO COMPLETADA.** De sus cinco secciones solo §2.0 (instrumentación) fue ejecutada; los cuatro mecanismos que definen la fase (§2.1 cascada, §2.2 degradación gradual, §2.3 NHPP λ(t), §2.4 escenarios mixtos) **no han sido iniciados** — 7 ítems de checklist abiertos — y su Definition of Done no está cumplida. Añadido un bloque de estado al inicio de `03-fase2...` para que no vuelva a leerse como cerrada.
-- Decisión **D-2.2** registrada en `03-fase2...`: §2.1-§2.4 se implementan sobre el banco v2, no sobre el v1. Motivo: hacerlo sobre v1 obligaría a validar dos veces los mismos mecanismos y a escribir cableado de campañas en `deploy-zone.sh` que Helm reemplazaría; y la medición de §2.0 mostró que el host no sostiene v1 y un clúster Kubernetes a la vez, así que el paralelismo no era realizable en este hardware.
-- `09-cronograma...`: anulado el paralelismo Fase 2 ‖ H2a que asumía v0.2.0. Secuencia efectiva: **H2a → Fase 2 (§2.1-§2.4) sobre el banco v2**. H2a queda como único hito en la ruta crítica de todo lo pendiente.
-- Versión del plan: `0.5.0` → `0.6.0` en `README.md`, `03`, `04`, `09` y `VERSION`.
 
-### Añadido
-- **Fase 3 §3.0 (H2a) en ejecución** desde 2026-08-21. Nueva bitácora `artefactos-fase3/preparacion-migracion.md` y sub-checklist §3.0 en `04-fase3...` (3 ítems cerrados, 4 abiertos).
-- Banco v1 apagado de forma **no destructiva** (stop, no destroy): 62 contenedores en `Exited`, 40 volúmenes, 5 redes y los datos de HDFS preservados; reanudable con `docker start`/`recover.sh`. RAM disponible del host: 2.7 GiB → **12.7 GiB**, que es el presupuesto para el banco v2.
-- Referencia de host en reposo capturada (`corridas/2026-08-21-host-reposo.json`) como medida contra la cual evaluar el overhead del clúster vacío.
-- **Hallazgo bloqueante de H2a: `generic-app` no maneja SIGTERM** — cero manejadores de señal en el código; los 12 contenedores `-core` salieron con código 1, y 3 servicios requirieron SIGKILL. En Kubernetes, donde los pods se reinician como parte de la operación normal, esto haría que cada rollout inyecte errores HTTP indistinguibles de un fallo simulado: la misma contaminación del ground truth que Fase 2 §2.0 busca evitar, introducida por el orquestador. Corrección requerida antes de dar H2a por cumplido.
-- Inventario de herramientas del host: `k3s` v1.36.2 instalado como binario pero **sin servicio systemd ni clúster**, `kubectl` presente, **`helm` no instalado** (requerido por D-3.1), `kind`/`k3d`/`minikube` ausentes.
+- **`mock-traffic-generator:2.2` y `generic-app:2.2` reconstruidas e importadas**, y los 32
+  *deployments* reiniciados. Con eso: el **fin de semana está apagado en vuelo** (la 2.1 no leía
+  `CICLO_SEMANAL`, así que T-230 lo tenía anotado como pendiente) y **`/api/estado` publica las
+  unidades leídas del cgroup** — verificado en `payments-api`: `cuota_ms` 40, `periodo_ms` 100,
+  `limite_u_periodo` 4, `funcion_servicio_u` 7,5, **`holgura_k` 0,533**, `trabajo_ms` 75.
+- **T-229 pasa a 🟡** con el régimen fijado; queda el suelo práctico de `umbral.cpu` y el codo del
+  bucle de eventos, que **no** es el de la cuota: `en_vuelo` no ha rechazado nada en ningún nodo.
+- **Avance de Fase 2: 43 % → 45 %** (✅11 🟡5 ⬜14 de 30 vigentes).
 
-### Pendiente
-- Elegir runtime de clúster local e instalar Helm; importar las 28 imágenes existentes (14.5 GiB) al almacén del clúster sin reconstruirlas.
-- Todo lo pendiente de v0.5.0.
+## [0.40.0] - 2026-11-10
 
-## [0.5.0] - 2026-08-21
+### Decidido
 
-### Añadido
-- **Nueva §2.0 "Instrumentación de recursos del host" en `03-fase2-integracion-comportamientos-dinamicos.md`**, ejecutada, no solo planeada. Justificación: los 4 mecanismos de Fase 2 aumentan la carga sobre el mismo host; si el host satura produce latencias/errores indistinguibles en la traza de los inyectados por el escenario, contaminando el ground truth de Fase 5 y las conclusiones de Fase 7. Medir el host es el control experimental de esta fase.
-- `tools/banco-metrics/` — herramienta propia (Python 3 stdlib, sin dependencias) con 4 subcomandos: `snapshot` (foto + veredictos, `--deep` sondea HDFS/Kafka/Redis), `watch` (muestreo a JSONL durante un experimento), `report` (agrega una corrida, exporta Markdown), `budget` (costo por zona y margen restante). Mide vía `/proc/stat`, `/proc/meminfo`, `/proc/vmstat`, `/proc/pressure/*` (PSI), `statvfs`, `docker stats`, `docker inspect` y `hdfs dfsadmin`. Documentación en `tools/banco-metrics/README.md`.
-- `.claude/skills/banco-metrics/SKILL.md` — skill de invocación: cuándo usar cada subcomando y cómo leer la salida.
-- `docs/plan-trabajo/artefactos-fase2/linea-base-recursos.md` — línea base medida del banco v1 (3 zonas, 62 contenedores, tráfico nominal), referencia contra la cual comparar toda medición posterior de Fases 2-7.
-- Decisión **D-2.1** registrada en `03-fase2...`: instrumentación propia en vez de `node-exporter`+`cAdvisor`+Prometheus (habría añadido 3 contenedores a un host que ya usa swap al 50% — el instrumento habría empeorado lo que mide — y no expone PSI, límite propio por contenedor, ni paginado activo).
-- Nueva §2.0.1 en `03-fase2...` y nota de verificación pendiente en `08-fase7...`: **la GPU RTX 3060 aún no está conectada al host** (`nvidia-smi` ausente). Las estimaciones de cómputo de Fase 7 pasan de "hecho confirmado" a "supuesto declarado"; el bloque de medición de GPU ya está implementado y reportará automáticamente cuando el driver exista.
+- **D-2.5 CERRADA — (a): la mezcla de `causa_error` se mide y se registra.** RTA del usuario: «vamos
+  con opción A». Lo exigible no es un valor sino la **estabilidad** entre ciclos (T-214d): si la
+  proporción `shed`/`deadline`/`dependencia` cambia entre dos ciclos sin que nadie toque nada, la
+  línea base no está calibrada. **(b) descartada** porque `politica_dependencia: tolerante` en todos
+  los nodos apagaría la propagación en cascada, y **(c)** porque deja el *ground truth* definido a
+  posteriori.
+- **D-2.12 ABIERTA — la aceleración del reloj y el caudal son un solo par de perillas.** RTA del
+  usuario: «déjalo como decisión abierta, permitirá acelerar los entrenamientos y la ejecución de las
+  campañas». Queda abierta **a propósito**: mueve el punto de operación que T-225 va a calibrar, así
+  que el orden correcto es decidirla antes de T-225 o después de T-226, nunca en medio.
 
-### Cambiado
-- `04-fase3...§3.0` incorpora el dimensionamiento del clúster como **insumo medido, no estimado**: costo por zona (~1.9 GiB RAM, ~4% CPU, 17 contenedores), infraestructura base (~3.5 GiB), y el hecho de que **50 de 62 contenedores no declaran límite de memoria** — valores que Kubernetes exige y que deben derivarse del consumo medido. Dos ítems nuevos de checklist y actualización de la fila de riesgo correspondiente (deja de ser hipotética: el host ya corre con swap permanente al ~50%).
-- `03-fase2...`: checklist reorganizado en §2.0 (instrumentación, 3 ítems cerrados + 3 abiertos) y §2.1-2.4 (mecanismos, sin cambios); dos filas nuevas de riesgo; entregable 0 añadido; Definition of Done exige que cada prueba de integración vaya acompañada de su corrida de `banco-metrics` sin veredictos `swap-thrashing`/`oom-kill`.
-- Prioridad de corrección de la duplicación de filas (Fase 1 §2.1): por decisión del usuario **se pospone hasta después de la migración a Kubernetes**, para no intervenir dos veces el mismo pipeline. Refuerza esa decisión un hallazgo nuevo de §2.0 (ver abajo).
-- Versión del plan: `0.4.0` → `0.5.0` en `README.md`, `03`, `04`, `08`, `09` y `VERSION` (`01`, `02`, `05`, `06`, `07` no tocados en esta ronda).
+### Añadido — **T-228 aplicada y en vuelo**
 
-### Hallazgos de la línea base (nuevos, medidos)
-- Los 3 `spark-processor` corren sostenidamente al **~99.9% de su límite de 768 MiB**. Son los siguientes candidatos a OOM kill y, si uno muere, se corta la ingesta de su zona. **Hipótesis derivada:** la duplicación de filas de Fase 1 §2.1 podría ser un síntoma de presión de memoria (el reinicio del stream se dispara por fallos transitorios de commit) y no un bug de lógica — verificable ahora que existe la instrumentación.
-- El host usa swap de forma **permanente** (~47-50% de 4 GiB) y **ya pagina en reposo**: 9 de 19 muestras con `pswpin > 0` (~12-95 páginas/s) con solo tráfico nominal. No es thrashing, pero calibró el umbral de la herramienta (`swap-activo` = WARN; `swap-thrashing` = CRIT solo por encima de 500 páginas/s, para que el veredicto discrimine algo en vez de marcar todo experimento como contaminado).
-- **Volumen real de captura medido** (cierra el gate de `08-fase7...§3.4`): ~274 000 filas/día brutas, ~169 000 deduplicadas (38.4% de duplicación, consistente con Fase 1), ~308 MiB/día lógicos en HDFS (~925 MiB/día en disco con replicación 3), ~186 días hasta llenar el disco al ritmo actual.
-- **El cuello de botella es RAM, no CPU** (host al 4% de CPU): Trino+Spark+Kafka+HDFS son el 77% de la RAM del banco; las 12 apps y sus 12 sidecars, el 6.9%. Añadir servicios es barato, añadir zonas es caro.
-- La capacidad de HDFS que reporta `dfsadmin` (293 GB) es ficticia: suma 3 DataNodes que viven sobre el mismo disco físico de 98 GB. Con replicación 3, el techo real de captura es ~1/3 del disco libre, y la replicación no aporta tolerancia a fallo de disco.
-
-### Pendiente
-- Verificar la hipótesis "duplicación = presión de memoria" subiendo el límite del `spark-processor` y observando si desaparecen los reinicios del stream (tras la migración, según la prioridad fijada).
-- Medir consumo pico bajo carga de campaña (no nominal) para derivar `requests`/`limits` de Kubernetes.
-- Todo lo pendiente de v0.4.0 (reemplazo de `[NHPP-Reliability]`, resto de hallazgos de `reporte-garantias-banco-v1.md §3`).
-
-## [0.4.0] - 2026-08-21
-
-### Añadido
-- **Fase 1 ejecutada de punta a punta** (no solo planeada): infraestructura base + 3 zonas (61 contenedores) + generador de tráfico + 1 perfil `AnomalyEngine` (`cascade_failure`) + `recover.sh` sobre un `docker kill namenode` simulado, en un host real de 8 vCPU/15GB RAM.
-- `docs/plan-trabajo/artefactos-fase1/inventario-componentes.md` — contratos de interfaz por componente, redes, puertos, congelamiento formal de "banco v1 (Docker Compose)".
-- `docs/plan-trabajo/artefactos-fase1/reporte-garantias-banco-v1.md` — qué garantiza/no garantiza el banco, con 7 hallazgos nuevos verificados por ejecución real (no solo lectura de código), el más crítico: **duplicación de filas en HDFS/Trino** (~30-40%) tras el reinicio automático del stream de Spark ante un fallo transitorio de commit — impacto directo en Fase 5 (ETL debe deduplicar por `id_transaccion`).
-- Validación bibliográfica completa de Fase 1 §1.4: 25/26 fuentes de dominios B-H confirmadas contra fuentes primarias (ACM DL, IEEE, AAAI, VLDB, arXiv, sitios oficiales); 1 corrección de hecho (`[Chaos-Mesh-CNCF]` es Incubating, no Graduated, en CNCF); 1 fuente marcada pendiente de reemplazo por no ser una cita puntual verificable (`[NHPP-Reliability]`).
+- **La unidad de cómputo, aplicada al banco.** `unidadMs` 15 → **10** en el chart
+  (`values.yaml:121`); los **25** `carga.media` **y sus `sigma`** ×1,5 en los cuatro manifiestos, con
+  el trabajo absoluto conservado **por aserción** (`media × UNIDAD` invariante nodo a nodo);
+  `UNIDAD = 10` en `modelo-servicio.py`; nota de unidad en los cuatro manifiestos; `helm upgrade` en
+  las cuatro arquitecturas (revisiones 21/10/3/4) con `UNIDAD_TRABAJO_MS=10` verificado en los 25
+  pods.
+- **Verificado EN VIVO que `limits.cpu` es la cuota CFS, y el periodo de este kernel.**
+  `/sys/fs/cgroup/cpu.max` de un nodo de `200m` devuelve `20000 100000`: cuota 20 ms, periodo 100 ms
+  **exactos**. El vacío de reproducibilidad de D-2.7 pasa de *declarado* a **comprobable**.
+- **`/api/estado` publica límite y función de servicio en la misma unidad**, leídos del cgroup:
+  `periodo_ms`, `cuota_ms`, `limite_mcpu`, `limite_u_periodo`, `funcion_servicio_u`, `holgura_k` y
+  `trabajo_ms`, con respaldo para cgroup v1. *(No está en vuelo: pide reconstruir `generic-app` e
+  importarla a containerd, que necesita `sudo`.)*
+- **`tools/fase2/verificar-unidad.py`** — el checkpoint de T-228, **emparejando por fase del ciclo**.
+  Sin eso la comparación mide el ciclo: a secas daba −6 % a −16 % porque la ventana «después» cayó en
+  la tarde-noche (`m` 0,33) frente a la de «antes» (`m` 0,91). Reconstruye la hora simulada del reloj
+  determinista, validado contra `banco.reloj` a 0,004 h. Imprime además el **error estándar de la
+  diferencia** y una **prueba de signos**, porque desvíos no concluyentes nodo a nodo pueden ser un
+  sesgo sistemático que ninguna comparación por nodo detecta.
+- **N2b** en `16-manual-de-formulas.md`: límite y función de servicio en unidades, la holgura `k`, la
+  equivalencia con N2 y la condición de validez verificada en vivo.
 
 ### Cambiado
-- Checklist completo de `02-fase1-comprension-arquitectonica.md` (1.1-1.4) marcado como ejecutado, con hallazgos enlazados a los artefactos nuevos. Definition of Done de Fase 1 cumplida y cerrada.
-- `01-marco-conceptual-y-citas.md`: 25 claves marcadas ✅ *validada 2026-08-21*, 1 marcada ⚠️ pendiente de reemplazo, nota de corrección sobre el estado de Chaos Mesh en CNCF.
-- Versión del plan: `0.3.0` → `0.4.0` en `README.md`, `01`, `02` y `VERSION` (resto de archivos de fase no tocados en esta ronda, permanecen en su versión previa).
 
-### Pendiente
-- Reemplazar `[NHPP-Reliability]` por una cita puntual verificada antes de usarse en el documento final de tesis (sugerencia no verificada: Musa 1975, IEEE TSE).
-- Los hallazgos de `reporte-garantias-banco-v1.md §3` (duplicación HDFS, documentación de prerrequisitos, bug de `MODES`/`ANOMALY_PROFILES`, orden de arranque, bug cosmético de `recover.sh`) quedan como entrada priorizada para las fases 2-6 — no se corrigieron en código durante Fase 1, por diseño (1.1 es "correr el banco tal cual, sin cambios").
-- Definición numérica de los 3 niveles de horizonte de entrenamiento (Fase 7 §3.4) — ahora que Fase 1 cerró, este gate queda liberado; pendiente de ejecución en Fase 5/7.
+- **La holgura `k` entra en la tabla de símbolos del manual, y el `k` de N3 pasa a `j`.** Las dos
+  magnitudes aparecen juntas (`j ≈ ⌈1/k⌉`) y compartían nombre.
+- **T-228 queda 🟡, no ✅**, y **T-225 no debe calibrar encima** hasta cerrar **E-52**.
+- **Avance de Fase 2: 42 % → 43 %** (✅11 🟡4 ⬜15 de 30 vigentes).
 
-## [0.3.0] - 2026-08-21
+### Medido / abierto
 
-### Cambiado
-- Decisión D-3.1 (Fase 3 §3.0) extendida: **Helm** confirmado como mecanismo de plantillas (antes "Helm o Kustomize, a decidir"). `04-fase3-arquitecturas-declarativas-y-complejidad.md` actualizado (checklist, herramientas, D-3.1).
-- Los 3 niveles concretos del horizonte de entrenamiento (Fase 7 §3.4: corto/medio/largo) quedan explícitamente **gateados a que Fase 1 complete** su auditoría de volumen real de captura — no se definen en esta etapa de planeación. `08-fase7-metodologia-experimental.md` actualizado.
-- Corrección de criterio de secuenciación: la propuesta de v0.2.0 sugería proteger la matriz completa de Fase 7 recortando alcance de Fase 4/6 si el tiempo apretaba. El usuario corrigió esto: la prioridad inmediata es lograr el banco experimental robusto y parametrizable (Fases 1-3); el alcance final de Fase 4 (fallos) y Fase 6 (paneles) se refina **experimentalmente** conforme el banco madura, no se fija por adelantado ni se subordina a proteger Fase 7. Notas añadidas en `05-fase4-taxonomia-fallos-parametrizable.md §2`, `07-fase6-dashboards-grafana.md`, `08-fase7-metodologia-experimental.md` (Objetivo) y `09-cronograma-y-dependencias.md §4`.
-- Versión del plan: `0.2.0` → `0.3.0` en `README.md`, `04`, `05`, `07`, `08`, `09` y `VERSION` (archivos no tocados en esta ronda — `01`, `02`, `03`, `06` — permanecen en `0.2.0` hasta su próxima edición sustantiva).
+- **E-52 — el cambio de unidad deja un sesgo sistemático de ~+5 % en `E[S]` y el checkpoint de ±5 %
+  NO se cumple.** 15 de 19 nodos con desvío positivo, **prueba de signos p = 0,019**; nodo a nodo,
+  `edge-d` +11,1 %, `payment-d` +9,2 % y `order-d` +7,2 % superan banda y ruido a la vez. El trabajo
+  absoluto está conservado por construcción, así que **el sesgo no viene de las entradas del motor**.
+  Hipótesis por verosimilitud: calentamiento del JIT tras reiniciar los 25 pods; replanificación en el
+  host; o algo del cambio sin ver, que estaría en `trabajar()`/`quemar()`. Lo que las discrimina:
+  repetir sobre un **día simulado completo**. Host no saturado durante la medición: carga 1,17 de 8.
 
-### Pendiente
-- Estructura concreta del Helm chart base y sus `values.yaml` por arquitectura (checklist de `04-fase3...`).
-- Definición numérica de los 3 niveles de horizonte de entrenamiento — bloqueada hasta que Fase 1 entregue el volumen real de captura.
-- Todo lo ya pendiente de v0.2.0 (validación bibliográfica, documento de arquitectura del banco v2).
+## [0.39.0] - 2026-11-10
 
-## [0.2.0] - 2026-08-21
+### Decidido
 
-### Añadido
-- `docs/TESIS.md` incorporado como documento de anclaje del plan (resumen, justificación, objetivos del trabajo de grado) — referenciado desde `README.md §0` y `§1`.
-- Objetivo específico OE 1.2.3 de `TESIS.md` (volumen de datos históricos como variable de desempeño), no cubierto explícitamente en v0.1.0: nueva §3.4 "Volumen de datos históricos de entrenamiento" en `08-fase7-metodologia-experimental.md`, con hipótesis propia y checklist asociado en `06-fase5-series-temporales.md`.
-- Nueva §3.0 "Migración de infraestructura a Kubernetes (banco v2)" en `04-fase3-arquitecturas-declarativas-y-complejidad.md`, resolviendo D-3.1.
-- Nuevo hito H2a en `09-cronograma-y-dependencias.md` (clúster Kubernetes + Chaos Mesh operativos), prerrequisito de Fase 3 (resto) y Fase 4 completa.
-- Dominio H de citas (`[Burns-2016-Borg]`, `[Kubernetes-Docs]`, `[Chaos-Mesh-CNCF]`) en `01-marco-conceptual-y-citas.md`.
-- Decisión D-4.1 registrada en `05-fase4-taxonomia-fallos-parametrizable.md` (Chaos Mesh para L1/L2).
-- Sección de diagnóstico de cómputo (GPU RTX 3060, 12GB VRAM) en `08-fase7-metodologia-experimental.md`, con implicaciones concretas para el entrenamiento de TranAD/MAML.
-
-### Cambiado
-- Las 5 preguntas abiertas de v0.1.0 (`README.md §6`) fueron respondidas por el usuario el 2026-08-21; nueva `README.md §7` resume el impacto de cada respuesta y qué archivo la refleja.
-- Matriz de resultados de Fase 7 (`08-...§5`) pasa de 4 a 5 dimensiones (`modelo × arquitectura × ventana × horizonte de entrenamiento × fallo`).
-- Matriz de priorización de fallos de Fase 4 (`05-...§2`) incorpora un criterio adicional de realismo empírico, no solo costo/valor diferenciador.
-- Cronograma (`09-...`) reordenado para reflejar el sub-hito H2a como bloqueante de Fase 4.
-- Fase 1 (`02-...`), Fase 2 (`03-...`), Fase 5 (`06-...`), Fase 6 (`07-...`) actualizadas con referencias cruzadas menores a la migración a Kubernetes y al nuevo eje de volumen de datos.
-- Versión del plan: `0.1.0` → `0.2.0` en todos los archivos de fase, `README.md`, `01-marco-conceptual-y-citas.md`, `09-cronograma-y-dependencias.md` y `VERSION`.
-
-### Pendiente
-- Documento de arquitectura del "banco v2" (Kubernetes) — a producir dentro de la ejecución de Fase 3 §3.0, no en este plan.
-- Decidir Helm vs. Kustomize (checklist de `04-fase3...`).
-- Definir los 3 niveles concretos (corto/medio/largo) del horizonte de entrenamiento de Fase 7 §3.4, coordinado con Fase 5.
-- Validación bibliográfica de las nuevas citas del dominio H (verificar versión/compatibilidad de Kubernetes/Chaos Mesh, no solo existencia bibliográfica) — se suma al ítem ya existente de Fase 1 §1.4.
-- Validación bibliográfica de las fuentes candidatas de v0.1.0 (dominios B-G), aún no realizada.
-
-## [0.1.0] - 2026-08-15
+- **D-2.10 CERRADA — A1 · B17 · C5, con la vía.** RTA del usuario: «vamos con la recomendación A1, con
+  una vía que no renuncia al hallazgo». Se iguala la tasa **por transacción** con un escalar por
+  arquitectura (**A1**), la regla única es **la misma fracción del plazo propio de cada nodo**
+  (**B17**) y el error sale del **encolamiento contra el plazo** en unidades de cómputo (**C5**).
+  **La vía:** la constante única se mide y se publica en la **línea base** —`a` 0,50 % · `b` 1,14 % ·
+  `c` 1,69 % · `d` 1,99 %, el hallazgo de que el grafo por sí solo produce ≈ 4× más error e2e— antes
+  de aplicar el escalar. Entra como **dos pasadas de T-225/T-214b**, no como campañas nuevas.
+- **D-2.11 NUEVA — la periodicidad del tráfico es un parámetro declarado, no un supuesto.** RTA del
+  usuario: «no podemos decir que todos los sistemas llevan las mismas tendencias … es el generador de
+  tráfico el que define el comportamiento … debe haber un motor parametrizable con esos
+  comportamientos, y los modelos encontrar esos patrones en su entrenamiento». **Reencuadra D-2.9 y
+  D-C**: el banco no afirma que los sistemas tengan jornada laboral, afirma que *esta* simulación
+  declara *estos* ciclos.
 
 ### Añadido
-- Primera versión completa del plan de trabajo, derivada de `PlanTrabajo.txt`, tras auditoría directa del código del banco experimental (`generic-app/index.js`, `traffic_generator.py`, `deploy-zone.sh`, `zone*.json`, `Arch_Diagram.md`, `create-tables.sql`, dashboard de Grafana, `envoy.yaml.template`).
-- `README.md`: diagnóstico verificado, objetivos general/específicos, mapa de dependencias entre fases, gobernanza documental (versionamiento SemVer del plan, formato ADR), 5 preguntas abiertas para el usuario.
-- `01-marco-conceptual-y-citas.md`: espacio de citas organizado en 7 dominios (A-G), con las fuentes verificadas por el usuario marcadas ✅ y las candidatas de esta sesión marcadas como pendientes de validación bibliográfica.
-- `02` a `08`: las 7 fases del plan, cada una con Objetivo, Diagnóstico actual (grounded en código real), Marco conceptual aplicable, Checklist, Entregables, Herramientas, Riesgos/bloqueos, Dependencias y Definition of Done.
-- `09-cronograma-y-dependencias.md`: orden de ejecución, justificación del paralelismo entre Fase 2/3/4, 8 hitos de validación cruzada (H1-H8).
 
-### Decisiones registradas
-- D (transversal): Fase 2 y Fase 4 se tratan como un mismo componente de ingeniería ("motor de comportamiento") documentado en dos archivos separados por claridad temática, pero a ejecutarse coordinadamente — ver `README.md §4`.
-- D (transversal): se prioriza *profundidad sobre amplitud* en la taxonomía de 20 fallos de Fase 4 por defecto, sujeto a confirmación del usuario (pregunta abierta #5).
+- **T-231 — motor de ciclos declarados.** Sustituir la estructura fija —dos curvas llamadas
+  `laboral`/`finde`, semana de 7 días, `FINDE = {5, 6}`— por una **lista de ciclos**
+  `[{periodo_h, forma}]` en `perfil_temporal`, de modo que día, semana y estación sean entradas del
+  mismo tipo; y **declarar el perfil en los cuatro manifiestos**, con lo que **D-B queda cerrada**.
+- **E-51 — el plan escribió el riesgo del ciclo semanal como si la estacionalidad fuera una propiedad
+  del mundo que al banco le falta**, cuando la RTA de D-B ya había establecido lo contrario («es algo
+  propio de cada arquitectura simulada»). Tercera vez que una decisión de Fase 2 se razona sobre una
+  premisa del plan en vez de sobre el banco vivo y las RTA ya dadas.
 
-### Pendiente (no resuelto en esta versión)
-- 5 preguntas abiertas sin responder por el usuario (ver `README.md §6`): alcance de herramientas de chaos engineering de terceros, Compose vs. Kubernetes, disponibilidad de cómputo/GPU, volumen mínimo de captura, priorización final de los 20 fallos.
-- Validación bibliográfica de las fuentes no marcadas ✅ en `01-marco-conceptual-y-citas.md` (ítem explícito del checklist de Fase 1).
-- Ninguna fase ha sido ejecutada — este plan es 100% prospectivo a la fecha de esta versión.
+### Cambiado
 
----
-*Formato de entrada esperado para futuras versiones:*
+- **El riesgo del ciclo cambia de naturaleza, y la fila de riesgos con él.** Ya no es «al banco le
+  falta estacionalidad, luego la tasa de falsos positivos es cota optimista», sino «**el corpus solo
+  contiene las periodicidades que su perfil declara**», que es un **alcance** que se escribe. La cota
+  real no es conceptual sino de **tiempo de captura**: **declarable no es aprendible** — aprender un
+  ciclo pide 3–5 periodos, o sea **3–5 h** de reloj para el diario, **21–35 h** para el semanal y
+  **≈ 90 h** para el mensual, con 1 día simulado = 1 h. Esa es la razón práctica de que el perfil por
+  defecto declare solo el ciclo diario.
+- **Verificado contra el banco vivo** *(y cambia lo que había que construir)*: el perfil por
+  arquitectura **ya está cableado** —`perfil_temporal` se lee del manifiesto
+  (`traffic_generator.py:213-214`), llega al `TemporalEngine` (`:1154`) y se aplica en
+  `_base_multiplier` (`:709`)— y **ninguna de las cuatro lo declara**; y ya conviven varias escalas de
+  periodicidad: ruido suave sobre periodos **inconmensurables** (5,3 / 11,9 / 27,7 / 61,1 h global y
+  3,1 / 7,7 / 17,3 h por zona), factor log-normal por día, atípicos con p = 0,07 y un **ciclo
+  estacional de 8 semanas**. Lo que falta no es periodicidad: es que la **estructura** sea declarable.
+- **T-041 (Fase 5) cambia de pregunta:** de «¿qué ventana necesita el modelo?» a «**¿encuentra el
+  modelo los ciclos que su arquitectura declara?**», que es falsable; y debe declarar, por ciclo
+  barrido, cuántos periodos contiene el corpus.
+- **T-225 con dos pasadas** en su checkpoint, por la vía de A1. `D-B` anotada como cerrada por T-231
+  en la tabla de decisiones de `ESTADO-ACTUAL.md`. `ESTADO-ACTUAL.md §4` ítems 2 y 4 reescritos,
+  `00-DICCIONARIO.md` y `15-registro-abierto.md` (D-B y D-C) anotados.
+- **Avance de Fase 2: 43 % → 42 %** (✅11 🟡3 ⬜16 de 30 vigentes). Baja por denominador: entra T-231.
 
-```
+## [0.38.0] - 2026-11-10
+
+### Decidido
+
+- **D-2.10 eje B CERRADO: B17.** RTA del usuario: «B-17 me parece correcto». La regla única del
+  reparto es **la misma fracción del plazo propio de cada nodo** — no del tamaño del nodo ni de su
+  función de servicio. Los plazos ya son propiedad del grafo por el anidamiento de N10, así que la
+  regla sigue siendo relativa al grafo y no añade nada que elegir por nodo. **Eje C: C5.** Con eso
+  D-2.10 queda reducida a su **eje A**.
+- **D-2.9 CORREGIDA — el fin de semana se ELIMINA.** RTA del usuario: «sobre el reloj la instrucción
+  es eliminar fines de semana, en fases posteriores veremos si la agregamos de nuevo, por ahora
+  anotada como riesgo». **Invierte la RTA del 2026-11-07**, que pedía simularlos. El reloj sigue sin
+  tocarse (`TIME_ACCELERATION = 150`).
+
+### Añadido
+
+- **`CICLO_SEMANAL`, interruptor del ciclo semanal** (`traffic_generator.py:533`, declarado en
+  `k8s/base/40-gateway-observabilidad.yaml:321`). Con `0` —el defecto— `FINDE = ∅`,
+  `FACTOR_DIA = [1,0]×7` y el atípico `festivo` no se sortea; `CURVA_FINDE` y `FACTOR_DIA_SEMANAL`
+  siguen en el código sin usarse. Con `1` se recupera exactamente el comportamiento de T-213/T-217.
+  **Es interruptor y no borrado** porque la RTA dice «veremos si la agregamos de nuevo». Las dos
+  ramas verificadas: con `0` los siete días dan 0,100 / 0,775 / 1,000 / 0,467 a las 3, 9, 13 y 19 h y
+  `curva = "laboral"` siempre; con `1` vuelven lunes 1,05, viernes 0,92 y el finde con forma propia.
+- **Comparación A1 frente a A4 con números**, en el inventario de alternativas, §«Eje A
+  *(continuación)*». Con una regla única la topología impone **3,99×** de dispersión en la tasa e2e
+  —cota **inferior**, porque bajo B17 un nodo profundo falla por su tiempo propio más el de sus
+  hijos—, luego **la banda 0,5–2 % admite A4 en una ventana de 0,0030 pp** (`p` entre 0,2877 % y
+  0,2907 %, que deja `a` 0,50 % · `b` 1,14 % · `c` 1,69 % · `d` 1,99 %). Cabe en el filo, con un error
+  de modelo del 7,5 %. Para tolerar ±10 % habría que declarar la banda 0,45–2,19 %; para ±20 %,
+  0,40–2,38 %. Los cuatro riesgos de A4 uno a uno, y lo que A1 cuesta a cambio.
+
+### Cambiado
+
+- **T-230 reescrita y pasada a 🟡**: de «anotar que el fin de semana ya está» a «eliminarlo y anotar
+  el riesgo». Hecho el interruptor; queda **reconstruir la imagen del generador** —la 2.1 no lee la
+  variable, así que **el generador en vuelo sigue con fin de semana**—, escribir el riesgo y
+  comprobar el corte del corpus.
+- **T-225 reescrita**: busca la fracción de plazo de B17, no «la holgura», y **declara la banda e2e
+  con su margen antes de calibrar**; su checkpoint exige imprimir los puntos de operación
+  **alcanzables** por nodo, porque el tiempo propio salta ~80 ms por periodo de cuota.
+- **Riesgo nuevo en la tabla de Fase 2:** sin ciclo semanal el corpus **no contiene la clase del
+  falso positivo estacional**, luego la tasa de falsos positivos de Fase 7 es **cota optimista** y no
+  transferible a producción, y la escala «semana» del barrido de Fase 5 deja de tener periodo propio
+  —que era el motivo de D-C—. A cambio, la normalidad queda cubierta por un día simulado en vez de
+  una semana: el corpus necesario se reduce ×7.
+- `ESTADO-ACTUAL.md §4` reescrito (ítems 2 y 4), `00-DICCIONARIO.md` y la tabla de decisiones de
+  `ESTADO-ACTUAL.md` con D-C anotada, `06-fase5 T-041` con la consecuencia sobre la escala «semana»,
+  y `15-registro-abierto.md` con el revertido parcial de D-C y la caducidad de la ventaja de F5 que
+  E-49 había anotado.
+- **Avance de Fase 2: 41 % → 43 %** (✅11 🟡3 ⬜15 de 29 vigentes). La tabla de `ESTADO-ACTUAL.md §3`
+  seguía publicando **55 %**, de dos versiones atrás; corregido.
+
+### Corregido
+
+- **La fila de T-230 se había partido en tres líneas físicas** al reescribirla, con lo que
+  `contar-avance.py` dejaba de verla y publicaba 28 tareas vigentes en vez de 29. Reparada.
+- **Una afirmación de D-2.9 que el propio cambio invalida:** decía que el ciclo semanal «mejora F5»
+  porque permitía exigir fase homóloga también en día de la semana. Con `CICLO_SEMANAL=0` todos los
+  días son homólogos y F5 vuelve a exigirla solo en hora simulada. Anotado en el sitio y en E-49.
+
+## [0.37.0] - 2026-11-07
+
+### Decidido
+
+- **D-2.7 CERRADA — la cuota pasa a ser la UNIDAD del modelo**, ni perilla declarada ni propiedad
+  emergente. `1 unidad de cómputo = 10 ms de CPU en el periodo de 100 ms` = 100 miliCPU, con lo que
+  `límite(u/periodo) = umbral.cpu ÷ 100` y `función de servicio = carga.media` quedan en la misma
+  unidad. Verificado que **Kubernetes no necesita nada nuevo** —`limits.cpu` *es* la cuota CFS— y que
+  el tramo, que no se puede cambiar por pod, deja de ser algo que haya que cambiar: se declara. Eso
+  cierra el vacío de reproducibilidad por la vía de E5 sin el asterisco de E2. **E4 y E1 siguen en
+  pie; E2, E3, E6 y E7 descartadas.**
+- **`umbral.en_vuelo` cambia de papel: de perilla principal a raíl de seguridad.** Es admisión, no
+  servicio; por debajo del codo de encolamiento el nodo rechaza antes de encolar, el error es todo
+  `shed` y la latencia no se mueve (el vacío de C1). **Cae la propuesta de bajarlo a 1–4**: se queda
+  en 5–42, y la `causa_error` dominante esperada pasa de `shed` a `deadline`.
+- **D-2.9 CERRADA — el reloj no se toca.** Único cambio: simular fines de semana, anotado como
+  riesgo diferencial a sistemas reales. **Y ya está implementado** (T-213/T-217): `CURVA_FINDE` con
+  forma propia, `FACTOR_DIA` por día, festivos. F1, F3 y F7 descartadas; F5 y F6 siguen disponibles
+  porque son decisiones de *análisis*, no de ejecución.
+- **D-2.10 REPLANTEADA (sigue abierta).** El reparto nodo a nodo queda descartado por romper la
+  comparabilidad —25 valores libres fuera del vector de complejidad— y también queda descartado
+  volver a concentrar el error en el cuello. Se busca una **regla local única relativa al grafo**.
+  Descartadas B1–B5 y B8; añadidas **B9–B16** y el mecanismo **C5**. Propuesta: **A1 · B10 · C5**.
+
+### Añadido
+
+- **T-228** adoptar la unidad de cómputo; **T-229** verificar el modelo contra el cgroup y fijar el
+  régimen (incluye el **suelo práctico de `umbral.cpu`**, que es el dato que falta); **T-230** fin de
+  semana: anotar el riesgo diferencial y comprobar que se distingue en el corpus.
+- **`banco-v2/tools/fase2/sondeo-unidades.py`** — ocupación de los 25 nodos en unidades de cómputo,
+  evidencia reproducible de E-50.
+- **E-49** — el plan discutió D-2.9 en tres versiones sin usar el ciclo semanal que ya estaba
+  implementado. Segunda vez que una decisión de Fase 2 se razona sobre una premisa desactualizada del
+  plan en vez de sobre el banco vivo.
+- **E-50** — **los 25 nodos operan al 1–15 % de su límite de CPU**, y esa es la razón estructural de
+  que la línea base de error sea cero: no hay nada que se encole. Las cuatro arquitecturas demandan
+  ≈ 440 miliCPU en el pico de 5 700 declarados. Subir la ocupación a 0,85 tiene dos extremos y
+  ninguno es gratis: ×11 de demanda y 4,84 núcleos quemados, o límites de ~21m por nodo, por debajo
+  de lo que sostiene un proceso Node con sondas.
+
+### Cambiado
+
+- **Bloque 1 de §2.6 reencuadrado**: T-228 y T-229 entran **antes** de T-225 y T-214a, porque el
+  cambio de unidad reescala los 25 `carga.media` y hacerlo después invalidaría la calibración.
+- Tabla de riesgos: sustituida la fila de «`en_vuelo` de 1 a 4» —premisa caída— por dos filas nuevas,
+  el presupuesto de CPU del host y el reescalado de unidad.
+- T-227 reencuadrada: el tramo no se registra como constante al pie, se declara como la unidad del
+  modelo, con la instrucción de réplica correspondiente.
+- `ESTADO-ACTUAL.md §4` reescrito y `03-fase2 §2.7` con cabecera nueva: de seis decisiones abiertas
+  a **dos** (D-2.10 y D-2.5).
+
+### Corregido
+
+- **Aritmética del sondeo de ocupación.** La primera lectura dio «0,85 pediría 4,85 de 8 núcleos» sin
+  decir que esa cifra supone **límites fijos y demanda ×11**; el otro extremo —demanda de hoy y
+  límites a 0,52 núcleos— lleva a ~21m por nodo, que no es viable por el suelo del propio proceso.
+  La conclusión no cambia de sentido pero sí de forma: **ningún extremo sirve**, y lo que decide es
+  el suelo práctico de `umbral.cpu`, que es justo lo que T-229 tiene que medir.
+
+### Nota
+
+Fase 2 baja de 46 % a **41 %** por T-228, T-229 y T-230; sin regresiones.
+
+## [0.36.1] - 2026-11-07
+
+### Corregido
+
+- **`ESTADO-ACTUAL.md` §4 reescrito al estado vigente.** Seguía describiendo la calibración de
+  **un solo nodo** —con la tabla de ventanas de `catalog-api`, `pricing-api`, `price-c` y
+  `payment-d`, `carga.media` en la «mitad baja» y «antes de aplicar hay que cerrar D-2.4 a
+  D-2.8»—, todo ello superado el 2026-10-27: D-2.4, D-2.6 y D-2.8 están cerradas y la línea base se
+  reparte entre los 25 nodos. El punto 3 seguía proponiendo **bajar la aceleración**, revertido en
+  0.36.0 por el desajuste entrenamiento/prueba. El sello del documento decía 0.31.0.
+- **Fase 2 §2.5, puntos 2 y 3.** El punto 2 mantenía la dirección del sesgo **invertida** («la
+  primera pasada se pasará», `carga` a la mitad baja), contradiciendo a T-214a y a `ESTADO-ACTUAL`
+  §4: con **E-48** el neto de la realimentación empuja **por debajo** de la banda y la propuesta
+  apunta al **centro** de la ventana. El punto 3 seguía declarando una **única** `causa_error`
+  (`shed`) para la línea base, lo que solo valía con un nodo calibrado; con el reparto la mezcla se
+  mide y se registra (T-214d, D-2.5).
+
+### Nota
+
+Sin cambios de alcance ni de avance: Fase 2 sigue en **46 %**. Esta versión solo pone los documentos
+de acuerdo entre sí.
+
+## [0.36.0] - 2026-10-27
+
+### Añadido
+
+- **`artefactos-fase2/alternativas-decisiones-fase2-2026-10-27.md`** — inventario completo de las
+  tres decisiones abiertas de Fase 2: **21 alternativas** (A1–A5, B1–B8, C1–C4 para el reparto;
+  E1–E7 para la cuota; F1–F9 para el reloj), cada una con a favor, en contra y **el vacío
+  metodológico**, entendido como la afirmación que la tesis no podría defender si se toma esa vía.
+- **D-2.10 se descompone en tres ejes independientes**: qué se iguala entre arquitecturas, cómo se
+  distribuye dentro, y por qué mecanismo se consigue. Confundirlos era lo que hacía la decisión
+  difícil de contestar.
+- **T-227** — declarar `umbral.cpu_requests` en los 17 nodos de `c` y `d` y registrar el tramo CFS
+  como constante de entorno del corpus.
+
+### Cambiado
+
+- **D-2.9: propuesta revertida a F5 + F6 (control por fase homóloga + control simétrico), con el
+  reloj sin tocar.** Frenar o congelar el reloj aplana el ciclo del corpus de campañas, y como los
+  detectores se entrenan sobre un corpus **con** ritmo diario, un modelo que aprendió el ciclo
+  marcaría como anómalo todo el tramo plano: no es un inconveniente, **invalida la medición**. Ese
+  vacío no estaba identificado cuando se propuso frenar el reloj (0.34.0).
+- **D-2.7: propuesta revisada a E4 + E5 + E1.** **E4** declarar `umbral.cpu_requests` en las cuatro
+  —el campo **ya existe** y el chart ya lo cablea aparte (`10-malla.yaml:101` y `:108`), así que
+  cuesta 17 números y cierra **E-44**—, con lo que reserva y techo dejan de ser el mismo número
+  haciendo dos trabajos; **E5** registrar el tramo de 100 ms como constante del corpus, que cierra
+  por declaración el vacío de reproducibilidad; **E1** seguir midiendo el ahogo. **E2 (declarar el
+  tramo por nodo) queda descartada**: Kubernetes no lo expone por pod y aplicarlo exigiría escribir
+  `cpu.max` desde un contenedor privilegiado, cuyo coste es el aislamiento.
+
+### Nota
+
+Fase 2 baja de 48 % a **46 %** por T-227; sin regresiones.
+
+## [0.35.0] - 2026-10-27
+
+### Cambiado
+
+- **D-2.8 cerrada: la línea base de error se reparte entre TODOS los nodos** (RTA del usuario), no
+  sobre el cuello declarado. Arrastra a D-2.4 (cerrada por consecuencia: ya no hay «qué nodo»), a
+  D-2.5 (replanteada: la `causa_error` pasa a ser una mezcla **medida**, no declarada) y al Bloque 1
+  del backlog, que pasa de calibrar 4 cuellos a resolver 25 nodos. La objeción de «punto fijo de 25
+  dimensiones» con que se había argumentado en contra **era incorrecta**: declarada la forma del
+  reparto, queda un escalar por arquitectura.
+- **D-2.6 cerrada** (RTA: al backlog, T-224), con la forma corregida por E-48: lo que se declara es
+  un **caudal objetivo en req/s** por arquitectura, no un tamaño de *pool*, y alcanzarlo exige un
+  controlador de lazo cerrado.
+
+### Añadido
+
+- **D-2.10 — la forma del reparto**, nueva y bloqueante de T-225. `tasa_e2e = Σ λ_rel(n)·p_n`, luego
+  igualar la tasa **por transacción** e igualarla **por nodo** son excluyentes: a 1,25 % e2e, `arq-a`
+  necesita `p` = 0,718 % por nodo y `arq-d` 0,180 %, porque los saltos esperados son 1,74 y 6,94.
+- **`artefactos-fase2/linea-base-repartida-2026-10-27.md`** — viabilidad de las tres formas sobre
+  las cuatro arquitecturas. **`p` uniforme NO es viable en `arq-d`**: `inventory-d` y `order-d` no
+  tienen ningún `en_vuelo` que funcione, porque a esa `p` el `E[S]` alcanzable cae por debajo de su
+  propio subárbol. `p ∝ dem(n)` es viable en las cuatro, y es la propuesta.
+- **T-224** (caudal declarado + controlador del generador), **T-225** (resolver el reparto y añadir
+  `--reparto` a `modelo-servicio.py`) y **T-226** (verificar que la cascada no se realimenta con los
+  25 nodos en su codo, riesgo que pasa de hipotético a activo).
+
+### Nota
+
+Fase 2 baja de 55 % a **48 %** por crecimiento del denominador: tres tareas nuevas, ninguna
+regresión.
+
+## [0.34.0] - 2026-10-25
+
+### Corregido
+
+- **La conversión del reloj simulado estaba mal en D-2.9 por un factor 6,25.** `TIME_ACCELERATION
+  = 150` son los *segundos de reloj que dura una hora simulada*, no una razón adimensional: 1 s de
+  reloj = 3600/150 = **24 s simulados**, un día simulado cuesta **1 h de reloj**. D-2.9 decía
+  «9,6 min por día simulado» y «4–5 días simulados por campaña». Es la misma ambigüedad que
+  `validar-campana.py:seg_sim_por_seg_reloj` documenta por haberla cometido. Corregido también el
+  rótulo «150×» en Fase 4 §4.5, cuyo número sí era correcto.
+- **D-2.9 reescrita con el confusor localizado y la propuesta invertida.** Lo que rompe no es la
+  cuota de CPU —el reloj simulado y el periodo CFS son escalas desacopladas, y una hora simulada son
+  300 tiempos de relajación de la cola, así que N8 sigue válida dentro de cada fase— sino que el
+  **control** de cada campaña ocupa las horas simuladas 0–4,0 y la **meseta** las 6,0–13,6: el
+  control negativo no es comparable con el segmento que controla. Y bajar la aceleración durante el
+  lote **no alarga las 10,3 h**, porque el perfil de campaña va en `base_tiempo: "reloj"`; eso
+  retira el único argumento con el que se había descartado esa opción.
+- **El sentido del sesgo del punto de operación estaba invertido.** Con E-48 el neto empuja **por
+  debajo** de la banda, no por encima, así que T-214a fija `carga.media` en el **centro** de la
+  ventana y la primera pasada se lee como medición. Actualizados el riesgo, T-214a, T-214c y
+  `ESTADO-ACTUAL.md §4`.
+
+### Añadido
+
+- **E-48 — el generador es de bucle cerrado, así que `a_n` no es exógena.** Una persona espera la
+  respuesta antes de dormir su intervalo (`traffic_generator.py:441-444`), luego su tasa es
+  `1/(E[S] + Z)`: subir `carga.media` para calibrar **baja** λ. Firma medida: 0,913 (a) · 0,915 (b)
+  · 0,859 (c) · 0,843 (d) req/s con el mismo *pool* declarado, ordenadas inversamente con la
+  profundidad. Obliga a que D-2.6 declare un **caudal objetivo en req/s** en vez de un tamaño de
+  *pool*, que no es portable entre arquitecturas de distinta profundidad.
+
+## [0.33.0] - 2026-10-25
+
+### Añadido
+- **`16-manual-de-formulas.md`** — las once fórmulas del banco (N1–N12) con propósito, términos
+  definidos y rango de validez medido: trabajo propio, cuota CFS, sobrecoste de rebanado, tiempo de
+  servicio hacia atrás (secuencial y `E[max]` paralelo), propagación de `λ` hacia delante,
+  ocupación `M/G/∞`, Erlang-B, plazos anidados, demanda y cuello declarado, factor de pico. Con una
+  tabla de límites de validez y las citas (`[Kleinrock-1975]`, `[Detti-2023-uBench]`,
+  `[Gunawi-2018]`). Es la referencia de cálculo de Fases 2, 3, 4 y 7 (**T-220**).
+- **`artefactos-fase2/validacion-modelo-2026-10-25.md`** — la validación sobre 26 h y los 25 nodos:
+  λ y `E[S]` por nodo, el contraste del flujo, el contraste del servicio, `cpu.stat` y la ventana de
+  operación de las cuatro arquitecturas.
+- **`banco-v2/tools/fase2/modelo-servicio.py`** — las once fórmulas aplicadas a los manifiestos.
+  `--cuellos` imprime la propuesta de punto de operación; `--medir` relee ClickHouse.
+- **Fase 2 §2.6 — backlog redefinido** en tres bloques: calibrar la línea base (T-214a–d), hacer
+  observable lo que el modelo descubrió (T-223 ahogo de cuota instrumentado, T-222 `entrada` desde
+  `trafico`, T-205, T-204) y lo que sigue abierto de la fase original (T-209, T-212, T-211).
+- **Fase 2 §2.7 — seis decisiones abiertas** con lo que está en juego, las opciones y la propuesta:
+  D-2.4 qué nodo lleva la línea base · D-2.5 qué `causa_error` es la línea base · D-2.6 el *pool* de
+  personas no declarado (E-41) · D-2.7 la cuota como perilla o como propiedad emergente ·
+  D-2.8 cuántos nodos se calibran · D-2.9 aceleración del reloj durante las campañas.
+- **E-47** en el registro: la función de servicio tenía dos términos más (rebanado y `E[max]`
+  paralelo) y el de cuota había que promediarlo sobre la fase de llegada.
+
+### Corregido
+- **El término de cuota del 2026-10-24 era la forma del borde, que es el peor caso** y sobreestima
+  hasta +134 % en los nodos cuyo trabajo apenas cruza la cuota —la mayoría del banco—. Sustituida por
+  la esperanza sobre la fase de llegada (N3), verificada exacta contra una simulación de la
+  contabilidad CFS en 45 pares `(W, q)`. Con los tres arreglos el error del modelo baja del 25 % al
+  **7,5 %** sobre 25 nodos, y a **≤ 2 %** en los cuatro cuellos. Actualizadas E-45 y Fase 2 §2.5.
+- **La dirección del punto fijo estaba al revés.** Se había escrito que «la primera pasada del
+  barrido quedará corta»; es lo contrario: N3 supone cuota entera, así que subestima `E[S]` en el
+  punto de operación y la tasa de error medida sale **por encima** de la diseñada. La propuesta
+  apunta a la mitad baja de cada ventana.
+- **La ventana de operación, rehecha para las cuatro arquitecturas** calibrando el cuello declarado
+  por N11 con `en_vuelo = 2`: `catalog-api` 1,24–2,69 · `pricing-api` 2,81–4,87 · `price-c`
+  4,74–8,93 · `payment-d` 4,50–8,52. Retirada la conclusión de que `arq-a` necesitaba un cambio de
+  topología.
+- Tabla de ocupación de §2.5 actualizada a la ventana de 26 h: el umbral está entre 71× y 545× por
+  encima de la concurrencia media (antes se decía 38×–1 200× con cifras de otra ventana).
+
+### Cambiado
+- **Fase 2 limpiada**: el diagnóstico v1 y el diseño original (`h_i(t)` por Redis, `I(t)` sobre
+  `LATENCY_BASE`/`ERROR_RATE`, descriptor con `zone`/`service`/`fault`) archivados en
+  `historico/fase2-diseno-original-2026-08-15.md` con la nota de qué cambió y por qué. El fichero
+  pasa de 416 a 512 líneas **con tres secciones nuevas**, retirando 105 de contenido obsoleto.
+  Reescritas las tablas de riesgos, herramientas, entregables y la Definition of Done, que seguían
+  fechadas en 2026-08-21 y decían que «ninguno de los 4 mecanismos existe».
+- **Avance de Fase 2: 72 % → 55 %**, sin que nada retroceda: `T-214` era una celda 🟡 y ahora son
+  cuatro tareas con checkpoint propio, y aparecieron `T-222` y `T-223`. El denominador creció.
+
+## [0.32.1] - 2026-10-25
+
+### Corregido — el *throttling* del cgroup no había desaparecido (E-45)
+- **Fase 2 §2.5**: el término que faltaba en la función de servicio es la **cuota CFS**.
+  `umbral.cpu` se traduce en `q = cpu ÷ 10` ms por periodo de 100 ms, y cada frontera que el
+  trabajo cruza cuesta `100 − q` ms de reloj: `T(W) = W + (100 − q)·(⌈W/q⌉ − 1)`. Medido en
+  `/sys/fs/cgroup/cpu.stat` de los 12 nodos de `a` y `c`: `price-c` **25,1 %** de periodos con la
+  cuota agotada, `payments-api` **19,9 %**, con 0,98 y 0,81 ms de espera por ms de CPU. Subir el
+  techo de 120m a 400m **redujo** el ahogo de 9,7× a 1,9×; no lo eliminó.
+- **El término es discontinuo**, así que `E[S]` no crece proporcional a `carga.media` y la
+  aritmética lineal con que se calcularon las cargas objetivo de T-214 queda invalidada. Rehecha
+  con `T(W)` y Erlang-B, **el cuello útil de `arq-a` es `catalog-api`** (`en_vuelo` 2, carga
+  1,4–4,0), el que la fórmula declarada ya señalaba: desaparece la decisión pendiente de tocar la
+  topología de A, y el vector de complejidad se queda quieto.
+
+### Añadido
+- **E-45** (cuota CFS no declarada, dominante en los cuellos) y **E-46** (el rol `entrada` se
+  deriva del grafo y no de `trafico`: `arq-a` tiene **tres** puertas de entrada y un modelo de una
+  sola se equivoca 11 % y 36 %) en `15-registro-abierto.md §2.1`.
+- **Dos diagramas en el documento publicado** (`GstnZUUXkW2hrYpyZxkxQK`): la función de servicio de
+  un nodo, etapa por etapa con `payments-api` y `price-c` como casos medidos, y la función de una
+  arquitectura sobre `arq-a` y `arq-c` — λ hacia delante por `λ = (I − Pᵗ)⁻¹ a`, `E[S]` hacia atrás
+  en orden topológico inverso. Validación: en `arq-c` las **ocho** λ medidas coinciden con el grafo
+  con menos del **1 %** de error, y el `E[S]` de `front-c` solo cuadra con la regla del máximo, con
+  lo que `fanout: paralelo` queda comprobado como implementado y no solo anunciado.
+
+## [0.32.0] - 2026-10-24
+
+### Añadido — la causa del error de línea base 0, medida
+- **Fase 2 §2.5 nueva**: el motor de comportamiento descrito contra el código, sus seis mecanismos y
+  los contadores reales (**1 158 329 peticiones, 0 de *shedding*, 0 de plazo, 8 de dependencia**).
+  La ocupación en vuelo es `L = λ·E[S]` = 0,0011–0,132 contra umbrales de 5–42: `P(shed)` entre
+  5,9·10⁻¹¹ y ~10⁻⁴⁰. **Ningún nodo del banco pasa del 2,5 % de su `umbral.cpu`** (`kubectl top`).
+  Con la ventana de `L` por umbral entero, el plazo anidado y el ciclo diario (4,4–5,1×), queda
+  calculado el punto de operación: umbral 2 y `carga.media` 12,0 / 3,7 / 6,3 / 5,6, que mete en
+  banda a tres de las cuatro. `arq-a` queda en el borde **por topología, no por calibración**.
+- **Fase 4 §4.4 reescrita**: configuración y propósito de las 68 campañas — dos eventos por fichero,
+  los tres perfiles temporales, los 17 mecanismos con actuador, rol e intensidad relativa, los tres
+  actuadores, los falsadores, el mapa de roles por arquitectura y el estado 1 de 68.
+- **E-40** la prosa de `arq-a.json` documenta la calibración que funcionaba (`carga` 6,0, techo
+  120m) y su propio bloque de datos declara otra (5,0 y 400m) · **E-41** el generador reparte su
+  *pool* entre las arquitecturas desplegadas, así que desplegar `c` y `d` cambió el punto de
+  operación de `a` y `b` sin tocar un parámetro suyo · **E-43** «cuello» significa dos cosas
+  distintas en el banco · **E-44** `cpu_requests` solo está declarado en `a` y `b`.
+
+### Corregido
+- **D-K cerrada en el plan**: la GPU se resolvió el 2026-10-04 y Fase 7 llevaba 20 días diciendo que
+  «aún no está conectada». Revalidada: RTX 3060, 12 288 MiB, driver 595.99.02, libre.
+- **Fase 4 pasa de 19 a 22 %**: se retiran del *checklist* tres ítems genéricos («implementar L1 /
+  L2 / L3») que enumeraban los mismos fallos ya contados uno por uno en §4.2 y §4.4, duplicando el
+  denominador del avance.
+- **H6 ✅ superado** y **H5 🟡 1 de 2** en el cronograma, que seguían en «2 de 3 el 2026-08-31».
+- **Fase 3**: aviso de obsolescencia en su «Diagnóstico actual» (describía Docker Compose y
+  `zone-deploy`), `PISO_GLOBAL` marcado como caducado (incluía Trino, Hive y NameNode) y su
+  *Definition of Done* corregido de «3 arquitecturas … verificables en Trino» a cuatro y
+  `banco.trazas`.
+- **Trino y OpenSearch** eliminados de todo texto **vigente** de las fases 2, 4, 6 y 8; las
+  menciones que quedan están marcadas como históricas o retiradas.
+- **ESTADO-ACTUAL.md**: la columna «cuello» nombraba el nodo de techo de CPU más bajo, que no es ni
+  la definición que usan las campañas ni el nodo que más consume. Corregida y declarada. Se quitó
+  la crónica de los porcentajes (va al changelog) y la duplicación entre §2 y D-I.
+
+### Limpieza de contexto
+- **Fase 2** de 368 a 395 líneas **con §2.5 nueva**: §2.4b (descriptor de campaña, implementado) y
+  §2.0b (duplicación, cerrada con la premisa anulada) archivadas tras resumen con enlace, y la celda
+  de T-214 reducida de 3 644 a 672 caracteres.
+- **Fase 4** de 364 a 431 líneas **con §4.4 reescrita**: T-215, T-216 y T-219 compactadas, su
+  bitácora archivada.
+- **Fase 6** de 155 a 152: las cuatro capas de corrección del «Diagnóstico actual» fundidas en una.
+- **Fase 7** de 229 a 225: tres notas de cabecera apiladas fundidas en una, sin las dos
+  afirmaciones que dejaron de ser ciertas («el banco está congelado», «dos arquitecturas»).
+- Cinco ficheros nuevos en `historico/`. **0 enlaces internos roto.**
+
+## [0.31.0] - 2026-10-24
+
+### Corregido — el plan iba por detrás del banco
+- **T-024 (Fase 3)** pasa de ⬜ a 🟡. Hay `arq-c` y `arq-d` desplegadas desde el 2026-10-05 y
+  verificadas, **pero no son las que la tarea especificaba**: ninguna usa `async-queue`,
+  `stateful-service` ni réplicas. La complejidad creció por topología, no por asincronía.
+- **T-025** pasa a ✅: las cuatro coexisten (40 pods), **H6 superado**. Se anota el sobrecompromiso
+  de `limits.cpu` (1,91×) que la tarea original no contemplaba.
+- **T-014** pasa a 🟡: recursos rederividos de medición el 2026-10-05 (chart) y el 2026-10-11
+  (ClickHouse 20m→150m, Grafana 10m→50m), pero **bajo carga normal, no de campaña**, que es lo que
+  la tarea pide.
+- **Fase 6**: el mecanismo de anotaciones automáticas pasa a ✅ (verificado contra la API de
+  Grafana); la prueba de punta a punta queda en **1 de 2 tipos de fallo**, no 0.
+- **Fase 4**: T-215 y T-216 remedidos. Byzantine ✅ desplegado en `generic-app:2.2`; Chaos Mesh
+  sigue en **0 experimentos 54 días después** de instalarse.
+- **T-220 añadida**: piloto de extremo a extremo del ejecutor, con los tres defectos que atrapó.
+- **E-16, E-24, E-33, E-34 remedidos** contra el corpus de hoy. E-24 cambia de inquilino
+  (`llama-server` → `open-webui`); E-33 pierde su premisa (`consumer-test` ya no existe).
+- **D-I corregida contra medición**: el aislamiento no es total sino **parcial por dimensión**, y
+  lo compartido (generador, reloj, gateway) es deliberado, no una concesión.
+
+### Añadido
+- **E-37** conjunto de campañas caducado sin aviso · **E-38** el evaluador informaba mal su propio
+  veredicto · **E-39** `consumer-test` encendido en dos zonas de cuatro, con ciclo de OOM.
+- Cuatro lecciones en `ESTADO-ACTUAL.md §8`: releer la perilla tras escribirla; un artefacto
+  generado caduca en silencio; una bandera «de la primera vez» no es global; un piloto antes de un
+  lote.
+
+### Cambiado — higiene del contexto
+- `CHANGELOG.md`: versiones **0.1.0 a 0.17.0** (banco v1 y su migración) archivadas en
+  `historico/`. El fichero pasa de 1 073 a 444 líneas (96 K → 32 K).
+- `14-evaluacion-por-fase.md`: era una evaluación fechada contra la versión 0.21.0. Archivada en
+  `historico/evaluacion-por-fase-2026-09-26.md`; queda un enlace vivo con el mapa de dónde está hoy
+  cada cosa que daba.
+- `ESTADO-ACTUAL.md` **reescrito** (262 → 165 líneas) con el estado verificado el 2026-10-24.
+
+## [0.30.0] - 2026-10-05
+
+### Añadido
+- **`arq-c.json` y `arq-d.json`**, escritas y validadas sin desplegar. C añade **convergencia múltiple
+  con ramas asimétricas** (el grafo informa: debería favorecer a GDN); D añade **acoplamiento por
+  estado compartido entre servicios que nunca se llaman** (el grafo de llamadas es insuficiente:
+  debería perjudicarlo). Así la hipótesis «la estructura aporta» queda falsable en los dos sentidos.
+  Vectores: C (9, 10, prof. 4, saltos 6,01) y D (10, 13, prof. 5, saltos 7,08) **dominan** a A y B.
+- **Regla de plazos derivados**, nueva: `deadline(v) = max(4 × servicio(v), timeout mayor × 1,25, 150)`
+  con `servicio(v) = 25 ms de red + propio(v) + Σ p·servicio(w)`. Los 25 ms no son inventados:
+  `auth-api` tiene propio 10 ms y p99 medido 47 ms. Resultado: k entre 3,9 y 11 en C y D, frente al
+  **k = 93** de `pricing` en `arq-b`, que es la razón por la que opera al 76 % y da cero error.
+- **T-219 ✅ `tools/campanas/evaluar-alineacion.py`** y **68 campañas** (17 × 4) generadas con
+  `generar-campanas.py`. Veredicto: cobertura completa, intensidades comparables (≤ 1,33×),
+  **0 desalineaciones evitables**. Las 3 campañas anteriores se archivan: sus parámetros absolutos no
+  eran comparables entre arquitecturas.
+- `banco.salud` + subcomando `banco_metrics.py salud` (T-205).
+- 4 columnas de *ground truth* en `banco.campanas`: `rol_objetivo`, `intensidad_final`, `convergio`,
+  `fase_ciclo`.
+- `[Detti-2023-uBench]` en el espacio de citas.
+
+### Corregido
+- **Retractadas las conclusiones de los barridos del 10-04.** Enviaban al actuador
+  `{"perilla": valor}` cuando T-216 espera `{"cambios":[{"perilla":…,"valor":…}]}`; el actuador
+  contestaba `{"aplicados":0}` y el script mandaba su respuesta a `/dev/null`. **Midieron la
+  configuración sin tocar.** El actuador y el ejecutor estaban bien. Tercera aparición de esta clase de
+  defecto (E-19, E-27): todo barrido relee ahora la perilla y aborta si no cambió.
+- `banco-metrics budget` no ve k3s: reporta «1 contenedor» y «zonas que caben: 0». Presupuesto real
+  calculado a mano: **12 621 Mi libres de `requests`**, ~1 280 Mi por arquitectura → **caben nueve más**.
+  La objeción de capacidad de Fase 7 §3.5 queda disuelta.
+
+### Hallazgo que se declara, no se arregla
+- 8 de los 17 mecanismos apuntan a nodos de papel **estructuralmente distinto**: `arq-b` tiene una sola
+  hoja (que además converge) y `arq-a` es una cadena pura (su entrada no diverge). Igualarlo exigiría
+  borrar la diferencia entre arquitecturas, que es lo que el eje de complejidad mide.
+
+## [0.29.0] - 2026-10-04 (segunda parte)
+
+### Cerrado
+- **E-35 ✅ corregido y desplegado (frontera `2026-10-04 03:01:00`).** Eran **dos** causas: Envoy sin
+  fracción de segundo **y** `parseDateTimeBestEffort`, que devuelve `DateTime` y habría truncado los
+  ms igual. Transición medida: 02:57 100 % sin ms → 03:00 23 % → **03:01 0 %**. El orden causal de la
+  cascada ya es reconstruible.
+- **Piso mínimo de complejidad definido.** Toda arquitectura: ≥1 `entrada`, ≥1 `cuello` saturable,
+  ≥1 `hoja`, profundidad ≥3 y **ambas políticas de propagación**. `arq-a/catalog-api` pasa a
+  `parcial`, lo que **cierra el confusor** de que `parcial` solo existiera en `arq-b`.
+  `con-estado`, `convergencia` y `divergencia` quedan **fuera por diseño**: son lo que distingue una
+  arquitectura de otra. Dejar `con-estado` fuera salió gratis — la presión de memoria ya es
+  inyectable en cualquier nodo.
+
+### Añadido
+- **Catálogo inicial de 19 fallos** (Fase 4 §4), cerrado por el usuario: 6 ya conseguidos, 9 de Chaos
+  Mesh y 4 de actuador/código. **17 de los 19 no requieren escribir código de aplicación.**
+- **Lista de comprobación dirigida de los 9 de Chaos Mesh**, cada uno con su **falsador** — qué
+  observación significaría que el CRD se aplicó pero el fallo no ocurrió. Dos hallazgos al
+  escribirla: *vecino-ruidoso* es el más probable que falle (el host va al 21 % y puede no haber
+  escasez que disputar), y *desfase-reloj* **solo es detectable desde E-35**.
+- **T-219 — evaluador de alineación de campañas**, mitigación de R-6.
+- **R-6:** las campañas quedan atadas a cada arquitectura por decisión explícita del usuario (no se
+  construye resolutor de roles). El riesgo mayor no es el objetivo sino **la intensidad**.
+- **Sección 13 de `verificar-e2e.sh`:** 4 invariantes del régimen nuevo, todas en verde.
+- Vocabulario de campañas ampliado a **17 mecanismos y 21 perillas**, con `MECANISMOS_PENDIENTES`
+  que avisa cuando una campaña declara algo que el ejecutor todavía no sabe emitir.
+
+### Nota
+- Fase 4 baja de 20 % a 10 %: el catálogo hizo visible trabajo que no estaba contabilizado. El
+  denominador creció de 10 a 20 tareas; no se perdió avance.
+
+## [0.28.0] - 2026-10-04
+
+Reactivación del banco tras un apagón del host. Verificado contra el clúster, no inferido.
+
+### Cerrado
+- **E-17 ✅ — la purga se ejecutó.** El corpus arranca en el corte `2026-09-26 03:05`: 3,64 M filas,
+  206 MiB, un único régimen y ninguna frontera de esquema. `banco.series` y `banco.datasets` quedaron
+  vacías, como estaba previsto.
+- **D-K ✅ — la GPU funciona.** `nvidia-smi` responde: driver 595.91.07, CUDA 13.2, RTX 3060 de
+  12 288 MiB al 0 %. El reinicio del host resolvió el desajuste driver/librerías, así que las
+  estimaciones de entrenamiento de Fase 7 ya se pueden validar empíricamente.
+
+### Nuevo
+- **Hueco de disponibilidad en el corpus: 2026-09-28 23:24 → 2026-10-01 19:54 UTC (68,5 h)**, por el
+  apagón. No es frontera de esquema —mismo instrumento a ambos lados— pero **ningún dataset de Fase 5
+  debe cruzarlo**: una ventana a caballo del hueco no es una ventana de bajo tráfico, es una ventana
+  sin sistema. Tramos limpios: 09-26 → 09-28 y 10-01 19:54 → hoy.
+
+### Verificado
+- `verificar-e2e.sh`: **72 OK / 1 fallo**. El fallo —«Fase 5 datasets catalogados: 0»— es la
+  consecuencia esperada de la purga, no una regresión: la comprobación supone que existen datasets.
+- Pods: todos `Running`, nodo `Ready`, k3s arrancó solo. Tráfico en las dos arquitecturas, reloj
+  simulado sincronizado y escribiendo cada 5 s. Host limpio de coinquilinos; nodo al 15 % de CPU y
+  62 % de memoria.
+- La línea base sigue **sin error** (0,04 % en arq-a, 0,001 % en arq-b sobre 24 h) contra la banda
+  0,5–2 % de D-2.3: **T-214 sigue abierta**, como se sabía.
+
+## [0.27.0] - 2026-09-26 (séptima parte)
+
+Cambio de enfoque pedido por el usuario: de diseñar la Fase 7 completa a **fijar la base metodológica
+mínima para retomar las Fases 2 y 4**.
+
+### Añadido
+- **Respuesta propuesta para P-11…P-17**, con lo que las 17 quedan respondidas (4 marcadas ☑).
+  Aportes de esas siete: el **piso de cuantización** del tiempo de detección (no se detecta más rápido
+  que un *stride*) con dos orígenes distintos —orden y efecto—; la **ROPE anclada a la dispersión entre
+  semillas** en vez de fijada a dedo; y la estratificación de instancias por fase del ciclo.
+- **Artefacto visual** «Del manifiesto al dataset» (<https://claude.ai/artifact/EZGCtMt4ZkbDZ1BFQqTC2Y>),
+  con cinco diagramas: bloque y rango, parametrización de `arq-a` con sus valores reales, la cadena de
+  siete etapas de la que salen los sintéticos, ventana/stride con el piso de detección, y las tres
+  granularidades sobre una misma transacción. Incluye las 20 estadísticas por familia y la tabla de
+  adecuación de muestreo por fase del ciclo.
+- **`ESTADO-ACTUAL.md §1` reescrito** como «lo mínimo para retomar Fases 2 y 4»: cuatro bloqueantes
+  (banda objetivo declarada y derivada · E-35 · campañas por rol declarado · catálogo de fallos e
+  instancias) y la lista explícita de lo que **no** bloquea.
+
+### Limpieza de información superada
+- `marco-comparativo-arquitecturas-2026-09-26.md`: aviso de **alcance reducido** en cabecera; **§5.1
+  («gemelo de comportamiento») marcado RETIRADO** y **§6 («tres bases comparativas») marcado RESUELTA
+  — ninguna de las tres**, porque su premisa (comparar puntajes entre arquitecturas) era falsa. Dos de
+  las cinco preguntas de su §9 tachadas como resueltas. Queda vigente lo que sigue valiendo: la
+  evidencia medida, el inventario de parámetros fuera del vector y las amenazas a la validez.
+- Retirada la propuesta de `arq-b` como «réplica», que contradecía la decisión de mantener 4
+  arquitecturas.
+
+## [0.26.0] - 2026-09-26 (sexta parte)
+
+### Cambiado
+- **Nomenclatura: se retira la metáfora «escalera / peldaño»** en favor del vocabulario estándar de
+  diseño experimental — **«niveles del factor complejidad»** y **«nivel»**. Aplicado en el artefacto
+  de diseño, `ESTADO-ACTUAL.md`, `08-fase7`, el README y este changelog. En P-7 se renombró la
+  columna «nivel» a «categoría» para evitar la colisión con el nuevo sentido del término.
+
+### Añadido
+- **§0 Glosario** en `diseno-experimental-comparacion-modelos-2026-09-26.md`: factor, nivel,
+  tratamiento, bloque, celda, covariable, coordenada, separabilidad, dominancia,
+  pseudo-replicación, rango, OFAT y ROPE.
+- **§0.1, ejemplo numérico** de niveles «un factor por nivel» sobre `arq-a`: `N1` cambia solo las
+  probabilidades (el nivel más barato: manifiesto y nada más, pero exige recalibrar) y `N2` cambia
+  solo la forma (cadena→estrella con probabilidades 0,4 / 0,2 / 0,16, que son las **acumuladas** de
+  la cadena, de modo que \|V\|, \|E\|, `saltos_esperados` **y la carga por nodo** quedan idénticos
+  y solo cambia la forma). Se recomienda `N2` antes que `N1`.
+- **Respuesta propuesta para P-1…P-10**, marcada explícitamente como propuesta no confirmada, con
+  cuatro señaladas ☑ como no cerrables sin desarrollarlas antes: P-4, P-5, P-6 y P-10.
+- **§8.1** reescrita como tabla de estado, más las dos consecuencias operativas que se desprenden de
+  las respuestas propuestas: guardar los *scores* crudos por ventana (P-6) y los errores de
+  reconstrucción por ventana (P-8), sin lo cual ninguna métrica ni función de puntuación se puede
+  recalcular después.
+
+### Hallazgo
+- **La proporción *stateful* no es una coordenada limpiamente variable con el motor actual** (P-3):
+  un nodo `cache` **no declara `carga` ni `umbral`** —verificado en `arq-b.json`, donde
+  `catalogo-cache` los tiene vacíos—, así que sustituir un servicio por un `cache` cambia a la vez el
+  tipo de nodo y todo su perfil de comportamiento, arrastrando el punto de operación. Queda declarada
+  **no separable**.
+
+## [0.25.0] - 2026-09-26 (quinta parte)
+
+El usuario confirma **4 arquitecturas** —`arq-b` no se retira— y pide que cada pregunta abierta venga
+con conceptos y anotaciones suficientes para decidirla. El estimado de experimentos frente a las
+limitaciones del entorno queda **aplazado y declarado no bloqueante**.
+
+### Corregido
+- **D-D vuelve a 4 arquitecturas.** El paso intermedio de la sesión anterior («2 por ahora») queda
+  superado, y con él las ediciones que lo propagaron: D-D en `15-registro-abierto.md`, B1 en
+  `12-preguntas-de-orientacion.md`, el OE3 del README y la tabla de `ESTADO-ACTUAL.md`.
+- La objeción que motivó aquel recorte —con pocos puntos nada es atribuible— **no se resuelve
+  reduciendo arquitecturas sino cambiando la unidad de agregación**: los puntajes absolutos entre
+  arquitecturas no son comparables, los **rangos dentro de cada bloque** sí. Cada arquitectura es un
+  bloque; se retira la propuesta de `arq-b` como «réplica».
+
+### Añadido
+- `diseno-experimental-comparacion-modelos-2026-09-26.md` §5, **cómo conviven 4 arquitecturas con no
+  comparar el mismo modelo entre ellas**, con la tabla de qué preguntas el diseño puede responder y
+  cuál queda descartada.
+- **§8 reescrita: las 17 preguntas pasan a P-1…P-17**, cada una con qué está en juego, los conceptos
+  necesarios, opciones con su consecuencia, recomendación, reversibilidad y marcas `RTA:` /
+  `PROFUNDIZAR:`. Conceptos nuevos introducidos: OFAT frente a factorial, orden parcial por
+  dominancia como alternativa a ponderar un índice, pseudo-replicación, ROPE, piso de cuantización
+  del tiempo de detección, y la línea base univariante como **hipótesis nula de la tesis**.
+- §8.1, tabla de qué se puede decidir sin medir nada (11 de 17) y las tres cuya postergación sale
+  más caro: P-10, P-14 y P-15.
+- Dos citas más en `01-marco-conceptual-y-citas.md §G`, verificadas contra fuente primaria:
+  `[Tatbul-2018-RangePR]` y `[Paparrizos-2022-VUS]`.
+
+### Señalado
+- **El paralelismo de captura no es gratis.** La CPU es compartida y sin `limits.cpu`, así que dos
+  capturas simultáneas se interfieren y la interferencia entra en el corpus — misma clase de problema
+  que E-36, con el banco como contaminante de sí mismo. P-17 propone medirla una vez; es el dato que
+  falta para que el estimado aplazado sea real y no nominal.
+- **Trampa de partición propia de este banco:** si el entrenamiento no contiene semanas simuladas
+  completas, el modelo no aprende la curva de fin de semana y marcará todos los fines de semana como
+  anómalos (P-10).
+
+## [0.24.0] - 2026-09-26 (cuarta parte)
+
+El usuario fija el diseño experimental: **los 4 modelos se comparan sobre una misma arquitectura y
+una misma configuración de ventana y complejidad**; no se compara el mismo modelo entre
+arquitecturas distintas. El vector de complejidad pasa a variable descriptiva y, refinado, a
+variable paramétrica **dentro de una misma familia de arquitectura**.
+
+### Añadido
+- `artefactos-fase7/diseno-experimental-comparacion-modelos-2026-09-26.md`, **base metodológica
+  vigente de la Fase 7**: el diseño por bloques (configuración = bloque, modelo = tratamiento), la
+  advertencia de **pseudo-replicación** (el tamaño muestral es el número de bloques, no de
+  ventanas), tres alternativas de **niveles del factor complejidad** con el problema de colinealidad entre
+  coordenadas del vector, el papel de `arq-b` como **réplica** y no como punto de comparación, el
+  **costo de captura** en horas de reloj, siete decisiones de protocolo pendientes, 17 preguntas
+  abiertas y 6 sugerencias.
+- Seis citas nuevas en `01-marco-conceptual-y-citas.md §G`, verificadas por búsqueda contra fuente
+  primaria el 2026-09-26 y marcadas ⚠️ *candidatas* hasta confirmar DOI: `[Demsar-2006]`,
+  `[Benavoli-2017]`, `[Audibert-2022-DoDNN]`, `[Schmidl-2022-Eval]`, `[Wenig-2022-TimeEval]`,
+  `[Garg-2021-Eval]`.
+
+### Cambiado
+- **El congelamiento pasa de total a parcial.** Se liberan T-214, E-35 y las campañas como prueba
+  de mecanismo; siguen bloqueadas las configuraciones de complejidad nuevas y toda captura
+  definitiva.
+- `marco-comparativo-arquitecturas-2026-09-26.md` **reduce su alcance**: su inventario de los diez
+  parámetros fuera del vector deja de ser una amenaza entre arquitecturas y pasa a ser la lista de
+  lo que debe mantenerse idéntico **entre niveles** de los niveles del factor complejidad.
+
+### Señalado como carencia
+- **No hay líneas base no profundas en el diseño.** `[Audibert-2022-DoDNN]` las vuelve obligatorias:
+  sin ellas, comparar cuatro modelos profundos entre sí no distingue «los cuatro son buenos» de «el
+  problema es fácil». Es la carencia de mayor impacto y menor costo del diseño actual.
+
+## [0.23.0] - 2026-09-26 (tercera parte)
+
+Sesión de cierre de decisiones. Termina con el **banco congelado** a petición del usuario: no se
+aplican cambios de manifiesto, esquema ni calibración hasta validar la base comparativa entre
+arquitecturas.
+
+### Añadido
+- `artefactos-fase7/marco-comparativo-arquitecturas-2026-09-26.md`, **base metodológica de la
+  Fase 7** y pendiente de validación. Establece con medición que el vector de complejidad no
+  captura las diferencias entre `arq-a` y `arq-b`, inventaría los diez parámetros del manifiesto
+  que quedan fuera de él, propone separar la caracterización en **vector estructural + vector de
+  comportamiento**, plantea el **gemelo de comportamiento** como vía barata a un tercer punto, y
+  deja abiertas las tres bases comparativas posibles y cinco preguntas.
+- **R-5** (`15-registro-abierto.md`): los mecanismos de Fase 2 y 4 deben definirse sobre el **rol
+  declarado** del nodo, no sobre su nombre ni su posición. Planteado por el usuario. Mordisco ya
+  presente: las tres campañas escritas nombran servicios literales.
+- **E-35**: la resolución temporal del corpus es de **1 segundo**, no de 1 ms (`%START_TIME%` sin
+  fracción). El orden causal de los saltos de una transacción no es reconstruible.
+- **E-36**: una calibración medida sin control del host no mide el banco. El ajuste vigente de
+  `payments-api` se derivó de una medición tomada con `llama-server` al 89 % de CPU.
+
+### Decidido
+- **D-H cerrada:** *fail-slow* entra con **los dos mecanismos** como fallos distintos, y ambos se
+  corren en todas las arquitecturas. Se añade la obligación de medir la **fuga de `StressChaos`**
+  hacia la otra arquitectura, porque `limits.cpu` no está fijado.
+- **D-D revisada: 2 arquitecturas** por ahora; C y D salen de la ruta crítica. Resuelve la
+  inconsistencia entre D-D (4), B1 (3) y el OE3 del README (4).
+- **A1 resuelta por medición:** `id_consumer` e `id_transaccion` ya cubren lo que pedía;
+  `id_correlation` se aplaza al *retry storm*, y en su lugar se arreglará E-35.
+- **D-E replanteada:** se declarará en el manifiesto, pero como **un solo escalar**
+  `heterogeneidad_endpoint` con el mismo valor en todas las arquitecturas, para no crear un
+  confusor. Congelada hasta resolver la base comparativa.
+
+### Medido
+- Línea base **sin error**: 0,012 % en el pico laborable con el host limpio, contra la banda
+  0,5–2 % de D-2.3. **T-214 se reabre**, ahora en dirección contraria. **E-21 confirmado cerrado**
+  (0 abortadas).
+
+### Pendiente y anotado
+- Reescritura de **T-038** (criterio condicionado a la fase del ciclo) y de **T-037**
+  (`VariabilidadLineaBase` en el perfil versionado): aplazadas para no pre-empeñar la decisión
+  abierta, porque ambas tocan `densidad_muestral`.
+
+## [0.22.0] - 2026-09-26 (segunda parte)
+
+### Añadido
+- `banco-v2/k8s/scripts/purgar-corpus.sh`: purga auditable del corpus anterior a un instante de
+  corte (particiones enteras primero, mutación solo en el día del corte, y vaciado de
+  `banco.series`/`banco.datasets`, que derivaban de él). No toca `banco.reloj` ni `banco.campanas`.
+- Fase 2: **T-217** (variabilidad declarada de la línea base) y **T-218** (reloj consultable y
+  continuo) entran al checklist como tareas cerradas — reconocen trabajo ya entregado que no estaba
+  contabilizado.
+
+### Cambiado — recálculo del avance (2026-09-26)
+- **El avance deja de estimarse a mano:** `docs/plan-trabajo/contar-avance.py` lo deriva de los
+  checklists (✅ = 1, 🟡 = ½, sobre tareas vigentes). Nació de una discrepancia real: el recuento
+  manual del 26 excluía las `T-DUP` de Fase 2 y daba por parciales tres tareas de Fase 3 que su
+  checklist marcaba abiertas.
+- Resultado: F1 100 % · **F2 69 %** · **F3 64 %** · **F4 20 %** · F5 54 % · **F6 65 %** · F7 0 % ·
+  F8 0 %. T-019 cerrada; T-217 y T-218 añadidas como cerradas; T-215/T-216 a medias; T-K1, T-021 y
+  T-026 corregidas a medias con su evidencia; el tablero 6.5 entra al checklist de Fase 6.
+- `14-evaluacion-por-fase.md` §1 recalculado y §1.1 nueva con la evidencia del 26.
+
+### Limpieza de contexto
+- `ESTADO-ACTUAL.md`: fuera la sección histórica §2b (vivía en su artefacto fechado y contradecía la
+  regla «se reescribe, no crece»); el bloque de fronteras pasa a explicar la purga.
+- Avisos en los artefactos cuyo corpus desaparece con la purga (revalidación del 09-15, inventario de
+  series) y en el T-038 de Fase 5. El artefacto del 09-15 pasa de «construido sin desplegar» a
+  «desplegado y verificado».
+- Sincronizados: T-019 ✅, T-215/T-216 🟡 desplegado, E-17 🟡 (se cierra con la purga), E-22, E-25,
+  E-30 y E-32 ✅, E-34 nuevo. Contadores de `verificar-e2e.sh` (49/63 → 73) en README y ESTADO.
+- Entorno: eliminados los `__pycache__` del repositorio.
+
+### Pendiente
+- **Ejecutar la purga** (el clasificador de permisos bloqueó el borrado masivo desde la sesión).
+- Medir el pico laborable de `payments-api` con el host limpio.
+
+## [0.21.0] - 2026-09-26
+
+### Verificado — el despliegue 2.1 cumple los cuatro puntos
+- Desplegado por el usuario a las **03:04–03:05 UTC** (tercera frontera del corpus). `verificar-e2e.sh`:
+  **73 comprobaciones, 0 fallos**; la sección 12 pasa 10/10.
+- **Aislamiento (E-32, T-019 ✅):** 4 `NetworkPolicy` + `ResourceQuota` en las dos arquitecturas;
+  cruce `a→b` y `b→a` **bloqueado**, tráfico interno y cableado a ClickHouse intactos.
+- **Línea base variable (E-22, E-25 ✅):** `banco.reloj` registra las dos arquitecturas cada 5 s;
+  `m_efectivo/m_curva` entre 0,855 y 1,141; correlación reloj ↔ llegadas **0,84**; **0 minutos sin
+  tráfico** en ninguna arquitectura; el reloj simulado **siguió siendo continuo** tras el reinicio.
+- **T-216:** actuador vivo en `127.0.0.1:8082`, no expuesto en 8080 ni 8081; aplicar, restaurar y
+  rechazar (`umbral.cpu` → 400) probados contra el clúster.
+- **Plazos anidados:** las 7 aristas desplegadas cumplen deadline(destino) < timeout < deadline(origen);
+  `payments-api` con carga 5,0 y `en_vuelo` 5. **0 filas `status 0`** desde el despliegue (494 el día
+  anterior), pendiente de confirmar en el primer pico laborable.
+- **E-30:** `banco-metrics` en modo k3s mide los 39 contenedores y detecta el coinquilino del host.
+
+### Corregido
+- **E-34 (nuevo):** con 13,6 M de filas, tres invariantes de `verificar-e2e.sh` que agrupaban por
+  `id_transaccion` sobre el corpus entero superaban `max_memory_usage` (900 Mi) y se rechazaban. Se
+  acotan a `VENTANA_CICLO`; son invariantes estructurales, así que se verifican igual.
+- Defecto propio: al añadir la zona al log del generador se rompió el patrón de la comprobación
+  «D-C ciclo semanal activo». Corregido.
+
+### Abierto
+- **`llama-server` activo durante la validación:** CPU del host al **89 %** con el banco en el 21 %.
+  Calibrar o inyectar campañas en estas condiciones mide el host, no el banco (E-24).
+
+## [0.20.0] - 2026-09-15 (tercera parte)
+
+### Añadido
+- `00-DICCIONARIO.md`: qué significa cada identificador (T, E, D, R, H, preguntas, G, BITÁCORA §),
+  las colisiones de letras (A/B/C/D en cinco sentidos), la organización de secciones y el catálogo
+  completo con estados.
+- **Aislamiento (E-32):** plantilla `05-aislamiento.yaml` (4 NetworkPolicy + ResourceQuota sin
+  `limits.cpu`). Aplicada en `arq-b`; `arq-a` pendiente.
+- **Línea base con variabilidad declarada:** `VariabilidadLineaBase` en el generador (ruido suave
+  global y por zona, factor diario, días atípicos, ciclo estacional acotado; determinista por semilla).
+  Amplitudes elegidas por simulación de 8 semanas: variación semanal 8,3 %, m ≤ 1,22. Pool y tasa
+  **por arquitectura** (E-22), `perfil_temporal` opcional por manifiesto (D-B), `RELOJ_ORIGEN` fijo y
+  tabla `banco.reloj` (E-25). Imagen `mock-traffic-generator:2.1`.
+- **T-216:** actuador de perillas en caliente en `generic-app` (127.0.0.1:8082, fuera de Envoy).
+  Imagen `generic-app:2.1`. Probado en local.
+- **T-215:** `tools/campanas/ejecutar-campana.py` (ground truth en `banco.campanas`, anotaciones de
+  Grafana, restauración garantizada) y tres campañas con control negativo: `c-010` StressChaos,
+  `c-011` NetworkChaos, `c-012` rampa nativa. Vocabulario ampliado: `latencia-red`, `perdida-red`.
+- **E-30:** `banco-metrics` con modo k3s, detección de coinquilinos y OOM reciente.
+- `verificar-e2e.sh` §12: aislamiento y cruce bloqueado, plazos anidados, actuador, `banco.reloj`,
+  `banco-metrics`.
+
+### Cambiado
+- **Plazos anidados en las 7 aristas de A y B** (deadline(v) < timeout(u→v) < deadline(u)); estaban
+  invertidos y eran la causa general de E-21. Aviso en `manifiesto-a-values.py`.
+- `payments-api`: carga 6,0 ± 1,5 → **5,0 ± 1,25** (T-214; pendiente de medir en el pico).
+- Etiquetas de imagen `2.0` → `2.1` (sin reutilizar etiqueta con código distinto).
+
+### Pendiente del usuario
+- Importar imágenes (`sudo`) y desplegar: abre la tercera frontera del corpus. Procedimiento en
+  `artefactos-fase2/aislamiento-linea-base-y-campanas-2026-09-15.md §6`.
+
+## [0.19.0] - 2026-09-15 (segunda parte)
+
+### Verificado — las 8 fases contra el banco en ejecución
+- `verificar-e2e.sh`: **63 OK, 0 fallos** (03:12 UTC).
+- `14-evaluacion-por-fase.md` §1–§2 **reescritos** con evidencia tarea por tarea; la versión del
+  2026-09-11 archivada en `historico/14-evaluacion-por-fase-2026-09-11.md`. Avance: F1 100 % · F2 58 % ·
+  F3 64 % · **F4 10 %** (baja: T-210 no es de Fase 4) · F5 58 % · F6 65 % · F7 0 % · F8 0 %.
+- Datasets de verificación `verif-20260915-a-A-W300` y `verif-20260915-b-B-W300` (una semana simulada,
+  corpus limpio): el job funciona (1–2 s); T-038 se cumple en fase activa laborable.
+
+### Cambiado — checklists sincronizados con lo verificado
+- T-213 ✅ (estaba ⬜); T-206/T-207 ⛔ retiradas por D-A; T-214 con la medida del pico
+  (`payments-api` 5,01 %, `pricing-api` 2,15 %: fuera de banda); T-019 verificado en falso; versionado de
+  datasets (Fase 5) y de tableros (Fase 6) ✅.
+
+### Añadido — errores conocidos
+- **E-30** `banco-metrics` mide el v1, no k3s · **E-31** granularidad B con rutas 404 como entidades ·
+  **E-32** sin aislamiento de red ni cuotas entre arquitecturas (la prueba dejó 1 fila identificada en
+  `arq-b`, no borrada) · **E-33** `capacidad.py` con premisas retiradas.
+
+### Decisión del usuario
+- No se reinicia el host por ahora: Fase 7 queda bloqueada también por la GPU.
+
+## [0.18.0] - 2026-09-15
+
+### Añadido — revalidación del corpus tras el fin de semana
+- `artefactos-fase2/revalidacion-corpus-2026-09-15.md`: reloj simulado reconstruido por fila y
+  contrastado con la curva (R² 0,96–0,97; picos a 12 h y 17–18 h sim). **Se cumplen los tiempos
+  simulados.** El error se concentra en el pico laborable: 0 en el 100 % de las horas nocturnas y
+  en el 99,6 % de las de fin de semana; 3 de 8 servicios nunca producen error.
+- Diagnóstico de la uniformidad: λ(t) determinista y periódica (variación semanal 0,66 %), sin
+  eventos, sin campañas. Recomendación: **variabilidad declarada de la línea base antes de Chaos
+  Mesh**, que por sí solo daría anomalías triviales `[Wu-2021-Benchmark]`.
+
+### Añadido — series temporales y consulta dinámica
+- `artefactos-fase5/inventario-series-temporales.md`: las 20 columnas con su origen en Envoy/MV, el
+  algoritmo de ventaneo, el catálogo con advertencias medidas, los 10 datasets existentes (todos
+  exploratorios) y la evaluación de cinco formas de consulta dinámica.
+- **Tablero 6.5 · Explorador de estadísticos** (`generar-paneles.py`, uid `banco-6-5-explorador`):
+  ventana W y solape como variables, estadísticos del catálogo con la misma expresión SQL que
+  `ventanear.py`, granularidad A/B/C, panel repetido por estadístico y comparación con el día o la
+  semana simulada anterior. Verificado por `/api/ds/query`: 20/20 estadísticos, 0 errores.
+- `catalogo.py`: estadístico `tasa_abortada` (E-21). El catálogo pasa de 19 a 20.
+
+### Añadido — errores conocidos
+- E-21 (timeout de arista invisible como error), E-22 (alternancia nocturna del tráfico), E-23
+  (multiplicador ≈ m²), E-24 (coinquilino `llama-server`), E-25 (reloj simulado no consultable),
+  E-26 (ventanas vacías no emitidas), E-27 (convenio de `format` del plugin), E-28 (`exportar.py`
+  inexistente), E-29 (uid de tablero provisionado, resuelto). Mejora 14 en el registro.
+
+### Cambiado — limpieza de contexto
+- `ESTADO-ACTUAL.md` **reescrito** (1 794 → ~200 líneas) con solo el estado vigente y verificado. La
+  versión anterior se archivó textualmente en
+  `historico/ESTADO-ACTUAL-bitacora-2026-08-21-a-2026-09-11.md`; las referencias a sus secciones en
+  todo el plan pasan a `BITÁCORA §N` para que no queden rotas.
+- `README.md` del plan **reescrito** como índice; el diagnóstico del banco v1 y las rondas de
+  decisión del 2026-08-21 archivadas en `historico/README-plan-v0.11-…`.
+- Avisos de obsolescencia en los «Diagnóstico actual» de Fases 2, 4 y 6, en Fase 7 §3.5 (E-15) y
+  nota de aceleración 150 en T-041 de Fase 5. Fase 6 documenta el tablero 6.5.
+- E-11 cerrado; E-13 y E-15 parcialmente.
+
+### Entorno
+- La **RTX 3060 está conectada**; `nvidia-smi` falla por desajuste módulo 595.84 / librerías 595.91 —
+  requiere reiniciar el host. `k3s-agent.service` confirmado deshabilitado.
+
+## Versiones 0.1.0 a 0.17.0 — archivadas
+
+Las 17 primeras versiones (2026-08-15 a 2026-09-11) cubren el **banco v1** y su migración a
+`banco-v2`. Se archivaron el 2026-10-24 en
+`historico/CHANGELOG-0.1.0-a-0.17.0-2026-08-15-a-2026-09-11.md` para que este fichero siga siendo
+legible de una sentada. Nada de ese tramo describe el banco actual.
+
 ## [X.Y.Z] - AAAA-MM-DD
 ### Añadido / Cambiado / Deprecado / Eliminado / Corregido / Marco conceptual
 - ...

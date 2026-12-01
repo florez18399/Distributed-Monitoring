@@ -1,0 +1,44 @@
+{
+  "campana": "c-101-b-deadline-propio",
+  "descripcion": "Grupo A·4 timing fault: aprieta el plazo propio hasta que el p99 lo cruza. OJO: el plazo nuevo puede quedar POR DEBAJO del timeout de las aristas salientes, rompiendo el anidamiento a proposito — es lo que hace que la causa dominante sea `deadline` y no `dependencia`. `verificar-e2e.sh` reportara la violacion mientras la campana corre: es esperado, no una regresion — objetivo por rol `cuello` = `pricing-api` en arq-b. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "b",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "pricing-api"
+      },
+      "mecanismo": "deadline-propio",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "deadline-propio",
+      "objetivo": {
+        "nodo": "pricing-api"
+      },
+      "mecanismo": "deadline-propio",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo A·4 timing fault: aprieta el plazo propio hasta que el p99 lo cruza. OJO: el plazo nuevo puede quedar POR DEBAJO del timeout de las aristas salientes, rompiendo el anidamiento a proposito — es lo que hace que la causa dominante sea `deadline` y no `dependencia`. `verificar-e2e.sh` reportara la violacion mientras la campana corre: es esperado, no una regresion",
+      "parametros": {
+        "umbral.deadline_ms": {
+          "a": 360
+        }
+      }
+    }
+  ]
+}

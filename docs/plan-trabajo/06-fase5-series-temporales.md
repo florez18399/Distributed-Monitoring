@@ -1,6 +1,6 @@
 # Fase 5 — Creación de Series Temporales a partir de las Trazas Almacenadas
 
-**Versión del plan:** 0.14.0 · **Última edición:** 2026-08-27
+**Versión del plan:** 0.42.0 · **Última edición:** 2026-11-10
 **Corresponde a:** `PlanTrabajo.txt` punto 5
 
 ## Objetivo
@@ -9,9 +9,19 @@ Diseñar y construir el pipeline de transformación **traza → serie temporal m
 
 ## Diagnóstico actual
 
+> ⚠️ **El primer párrafo describe el banco v1** (`trazas_logs_v5`, particiones de Hive) y se conserva
+> como histórico; el esquema vivo es `banco.trazas`, **20 columnas**. Lo vigente, y lo que hay que
+> leer, está en el párrafo siguiente y en
+> `artefactos-fase5/inventario-series-temporales.md` (2026-09-15).
+>
+> **Dato de operación que condiciona todo dataset nuevo** *(2026-10-24)*: hay un **hueco de ingesta
+> de 7 d 19 h**, del `2026-10-16 08:31:47` al `2026-10-24 03:15:50`, que debe declararse ventana
+> excluida — es exactamente lo que T-205 instrumentó y `ventanear.py` todavía no aplica. Corpus
+> actual: 19 470 196 filas, 1 147 MiB.
+
 El esquema de `trazas_logs_v5` (`sql/create-tables.sql`, confirmado contra el envoy access log template) ya contiene los 12 campos de `PlanTrabajo.txt` punto 5, más 3 derivados (`consumer_type`, `source_zone`, `source_service` — calculados por el compactador para backfill) y 5 columnas de partición (`zona`, `year`, `month`, `day`, `hour`). Un detalle a resolver temprano: `query_params` se persiste como `varchar` (string), no como `Map<String,String>` — si algún estadístico de Fase 5 necesita inspeccionar parámetros individuales, hay que decidir si se parsea en la ETL de esta fase o se reserta el esquema de captura (impacto en Fase 1/Fase 4, no solo aquí).
 
-Hoy no existe ningún job de transformación traza→serie: el consumo actual (`queries.txt`, Grafana) opera directamente sobre filas de traza o agregados puntuales de dashboard, no sobre matrices de ventana temporal. **Desde el 2026-08-27 sí existe el destino**: `banco.series` y `banco.datasets` (T-CD6, ver checklist).
+~~Hoy no existe ningún job de transformación traza→serie~~ — **desde el 2026-09-09 sí existe**: `banco-v2/tools/ventaneo/`, con el catálogo del Eje 2 en un fichero propio y el ventaneo parametrizado en los tres ejes. El destino existía desde el 2026-08-27 (`banco.series`, `banco.datasets`, T-CD6). El párrafo de arriba describe el esquema del banco **v1** (`trazas_logs_v5`, particiones de Hive) y se conserva como histórico: el esquema vivo es `banco.trazas`, **20 columnas** (`causa_error` desde el 2026-09-09, `flags_envoy` desde el 2026-09-11). **Inventario vigente de columnas, estadísticos, datasets y formas de consulta: `artefactos-fase5/inventario-series-temporales.md` (2026-09-15).**
 
 ## Marco conceptual aplicable
 
@@ -52,7 +62,7 @@ Organizar el catálogo en las 4 familias mencionadas por `PlanTrabajo.txt`, con 
 
 ## Checklist
 
-- [x] ~~Decidir el tratamiento de `query_params`~~ — **respondido por medición 2026-08-26: no hay nada que parsear.** `query_params` es `NULL` en **491 317 de 491 317 filas (100 %)**: el generador de tráfico nunca emite *query string*. La columna se conserva por contrato de esquema, pero ningún estadístico de esta fase puede apoyarse en ella. Ver `11-capa-datos-evaluacion-motores.md` §3.
+- [x] ~~Decidir el tratamiento de `query_params`~~ — **la respuesta de 2026-08-26 ya no vale, porque la premisa cambió.** Entonces se midió `NULL` en 491 317 de 491 317 filas (100 %) y se concluyó que no había nada que parsear. Era cierto: el generador nunca emitía *query string*. **Desde el 2026-09-09 sí lo emite** (E-4: la columna llevaba 2,5 M de filas muerta, y un estadístico no se puede construir sobre una constante). El conjunto es fijo y pequeño —cuatro valores en `BROWSING`, tres en `SELECTING`— y la vista materializada ya lo separa del path, así que **no ensucia `endpoint`**. Sigue sin hacer falta parsearlo a `Map`: como cadena basta para segmentar por categoría si algún estadístico lo pide.
 - [x] ~~**T-CD6**~~ ✅ **resuelta 2026-08-27: la capa B lleva base de datos, y es el mismo ClickHouse.** Componentes nuevos: **cero**. La salida de esta fase se escribe en dos tablas que ya existen:
 
   | tabla | contenido | motor |
@@ -67,7 +77,41 @@ Organizar el catálogo en las 4 familias mencionadas por `PlanTrabajo.txt`, con 
   **Lo que no cambia:** Fase 7 sigue leyendo tensores desde ficheros (`.npy`/Parquet). La base de datos es el **registro canónico** y la fuente del panel 6.3; el fichero es una materialización exportada desde ella. Son las dos cosas.
 
   Efecto sobre el checklist: la casilla «versionar cada dataset generado con metadatos» deja de ser una convención de nombres de fichero y pasa a ser un `INSERT` en `banco.datasets`.
-- [ ] **T-038 — subir la tasa de tráfico ANTES de generar ningún dataset.** *(nueva 2026-09-05, doc 13 §II.2)*
+- [~] **T-038** — *(Los datasets que respaldan esta medición se purgaron con el corpus viejo el 2026-09-26; el criterio y el método siguen vigentes.)* *Verificado 2026-09-15 sobre corpus limpio (W = 300 s, una semana simulada): fase activa laborable p05 69–415 ✓; fase activa de fin de semana `auth-api` 18 y `payments-api` 20 (límite); valle 2–12 ✗ por diseño. Ver `14-evaluacion-por-fase.md §2`.* **REESCRIBIR: el criterio va condicionado a la fase del ciclo, y la tasa no hay que subirla.** *(medido 2026-09-09 con el job ya construido — ver `15-registro-abierto.md §4.1`)* Global, «p05 ≥ 20» falla en 5 de 6 casos del barrido; **condicionado a la fase activa se cumple en 5 de 6** (arq-a W=300 s: p05 = 39 · arq-b W=60 s: 76). Lo que falla es el valle, **por diseño**, y aplanarlo le quitaría al experimento su parte más informativa: es donde los detectores producen falsos positivos. Lo que sí queda confirmado es que **la cota depende de la topología** (3–5× entre B y A a igual ventana) y que hay que reportarla como covariable. 
+
+  **Segunda mitad de T-038, resuelta el 2026-09-11: «repartir la presión».** Era la
+  parte que quedaba, y medida resultó ser peor de lo que el plan la describía. No es
+  que *un servicio* concentrara la señal: es que **la arquitectura A entera producía
+  variable dependiente exactamente cero** — sus cuatro columnas daban `shed`,
+  `deadline`, `dependencia` y `degradado` en 0 durante 42 h de corpus limpio.
+  Comparar detectores entre A y B era comparar *«detectar algo»* contra *«detectar
+  nada»*, y el eje principal de la tesis tenía un punto usable, no dos.
+
+  La causa no era la configuración del nodo sino **la topología**. `payments-api`
+  está declarado como gemelo de `pricing-api` (carga 2,2 vs 2,5 · `en_vuelo` 5 vs 6 ·
+  cpu 120m vs 150m), pero la cadena lineal de A tiene atrición —
+  `gw → catalog(192k) -0,4→ orders(86k) -0,5→ payments(43k)` — mientras el fan-out
+  de B llama a `pricing` con probabilidad 1,0 y le entrega 210k. **Mismo punto de
+  operación declarado, 4,9× menos tráfico.**
+
+  El cociente que gobierna el codo es adimensional — `concurrencia_pico / en_vuelo`:
+
+  | recurso | conc. pico | `en_vuelo` | cociente | shedding |
+  |---|--:|--:|--:|--:|
+  | `pricing-api-1` | 3,77 | 6 | **0,63** | 1,135 % |
+  | `payments-api-1` | 0,36 | 5 | **0,072** | 0 % |
+
+  Bajar `en_vuelo` no podía arreglarlo: igualar el cociente exigía `en_vuelo = 0,57`,
+  que no es un entero positivo. Por eso **sube la carga** (2,2 → 6,0) en vez de bajar
+  el techo — el nodo entra en su propio codo **por trabajo real**, que es el requisito
+  no negociable de Fase 4 §0: inyectar la causa, no el síntoma.
+
+  Consecuencia buscada, y la razón de tocar `payments` y no otro nodo: cuando
+  `payments` rechaza, `orders-api` ve un fallo de **dependencia real** y lo propaga a
+  `catalog-api`. Un solo cambio enciende tres de las cuatro columnas **por el camino
+  causal**, no por declaración — igual que el mecanismo D en B.
+
+  Texto original: *(nueva 2026-09-05, doc 13 §II.2)*
   La ventana no es un hiperparámetro libre: tiene cota inferior estadística. Medido sobre 24 h, con
   W=30 s el servicio más pobre (`a/auth-api`) **no tiene ninguna fila en el 38 % de las ventanas** y
   su p05 es **1**; un p95 sobre una muestra es esa muestra y una curtosis no existe. Objetivo:
@@ -77,19 +121,19 @@ Organizar el catálogo en las 4 familias mencionadas por `PlanTrabajo.txt`, con 
   fan-out p=1,00 y cobertura 88–90 %, y está rota para A, que adelgaza el tráfico en cada salto).
   Mientras el piso no se alcance, **la adecuación de muestreo es una covariable del eje de
   complejidad** y hay que reportarla en toda comparación A contra B.
-- [ ] **T-041 — barrido de ventanas a escala de sistema IT, no solo de comparativa.** *(nueva 2026-09-05, ESTADO-ACTUAL §18.3)* Las tres ventanas del doc 13 (30 s / 60 s / 300 s) sirven para comparar modelos entre sí, pero un sistema real lleva **tendencias y ciclos** y el objetivo es que el modelo detecte la salida del comportamiento normal. Añadir las escalas **hora, jornada, día y semana**. Dos precondiciones: el ciclo semanal no existe todavía (T-213) y hay que fijar la **razón ventana/periodo del ciclo**, porque con `TIME_ACCELERATION=300` un día simulado dura 2 h de reloj — lo que importa no es la unidad absoluta.
+- [ ] **T-041 — barrido de ventanas a escala de sistema IT, no solo de comparativa.** *(nueva 2026-09-05, BITÁCORA §18.3)* Las tres ventanas del doc 13 (30 s / 60 s / 300 s) sirven para comparar modelos entre sí, pero un sistema real lleva **tendencias y ciclos** y el objetivo es que el modelo detecte la salida del comportamiento normal. Añadir las escalas **hora, jornada, día y semana**. Dos precondiciones: el ciclo semanal no existe todavía (T-213) y hay que fijar la **razón ventana/periodo del ciclo**, porque con `TIME_ACCELERATION=300` un día simulado dura 2 h de reloj — lo que importa no es la unidad absoluta. *(Nota 2026-09-15: desde el 2026-09-09 la aceleración es **150** — 1 día simulado = 1 h, 1 semana = 7 h — y el ciclo semanal existe (T-213 ✅). La primera precondición está cumplida.)* *(Nota 2026-11-10: el ciclo semanal **se eliminó** por D-2.9 —`CICLO_SEMANAL=0`—, así que la escala «semana» vuelve a no tener periodo propio: son siete repeticiones idénticas del día. T-041 puede barrerla igual, pero su resultado se lee como «¿estorba una ventana 7× más larga de lo necesario?», no como «¿necesita el modelo contexto semanal?». Riesgo anotado en Fase 2 §«Riesgos y bloqueos potenciales»; la vuelta atrás es el interruptor.)* *(Nota 2026-11-10, **D-2.11**: el reencuadre cambia lo que T-041 mide. La periodicidad es un **parámetro declarado del motor de tráfico** —T-231 la vuelve una lista de ciclos por arquitectura—, así que la pregunta de T-041 deja de ser «¿qué ventana necesita el modelo?» en abstracto y pasa a ser **«¿encuentra el modelo los ciclos que su arquitectura declara?»**, que es falsable. El límite es de captura, no de concepto: aprender un ciclo pide 3–5 periodos, o sea 3–5 h de reloj para el diario, 21–35 h para el semanal y ≈ 90 h para el mensual. T-041 debe declarar, por ciclo barrido, cuántos periodos contiene el corpus.)*
 - [ ] **T-039 — purga de ancho W en cada corte, y partición de tres vías.** *(nueva 2026-09-05, doc 13 §II.4)*
   Con `s = W/2` el corte no cae entre dos ventanas: cae **dentro** de una (`W/s − 1` ventanas
   cruzan). Y como el entrenamiento es no supervisado sobre `NORMAL`, un fallo no puede filtrarse:
   las fugas reales son el **solapamiento**, el **régimen de tasa** y la **calibración del umbral**.
   `banco.datasets.particion` necesita el valor **`calibracion`** además de `train`/`test`/`mixto`.
-- [ ] Implementar el job de ventaneo (tamaño de ventana y stride configurables — el tamaño de ventana es además una variable experimental de Fase 7, no un valor fijo de una sola vez).
-- [ ] Implementar Estructura 1 (matriz plana) con granularidad A (por servicio) — primer dataset utilizable end-to-end.
+- [x] ~~Implementar el job de ventaneo~~ ✅ **2026-09-09: `banco-v2/tools/ventaneo/`.** `catalogo.py` (19 estadísticos, **cada uno con el mecanismo de Fase 4 que lo justifica** — sin ese campo un estadístico no entra, que es la barrera contra la explosión combinatoria que este mismo eje pedía) y `ventanear.py`, parametrizado en los tres ejes: `--granularidad`, `--estadisticos`, `--ventana/--stride`. Ventanas **solapadas sin autojoin**: con `W = k·s` cada fila pertenece a exactamente `k` ventanas y se replica con `ARRAY JOIN range(k)` en un solo barrido. Idempotente por `dataset_id`.
+- [x] ~~Implementar Estructura 1 (matriz plana) con granularidad A~~ ✅ **2026-09-09.** Ocho datasets catalogados en `banco.datasets`, **124 716 filas** en `banco.series`. ⚠️ Son **exploratorios**: se construyeron sobre el corpus anterior a la discontinuidad del 2026-09-09 (E-17) para validar el job. El primer dataset utilizable por Fase 7 hay que generarlo sobre corpus posterior a esa frontera.
 - [ ] Validar el dataset generado contra al menos una campaña de fallos conocida de Fase 4 (confirmar visualmente/estadísticamente que el fallo inyectado se refleja en las columnas esperadas).
 - [ ] Implementar Estructura 2 (tensor 3D) usando el grafo de Fase 3 como esqueleto de nodos.
-- [ ] Implementar granularidad C (por arista) para poblar los pesos de arista del tensor/grafo.
+- [x] ~~Implementar granularidad C (por arista)~~ ✅ **2026-09-09, y NO estaba bloqueada por A1.** Reproduce exactamente las **11 aristas de los manifiestos** (6 en arq-a, 5 en arq-b). Con una condición no negociable: **normalizar el exterior**. `source_service` lleva el id de sesión de la persona y tiene **215 955 valores distintos de 215 961** (E-16); usarlo tal cual da un dataset de 215 961 «aristas» de una observación cada una. El exterior es **un** nodo del grafo, no doscientos mil.
 - [ ] (Opcional) Implementar Estructura 3 (matrices de correlación multi-escala) si el análisis de cascada lo justifica.
-- [ ] Versionar cada dataset generado con metadatos: ventana, stride, granularidad, estadísticos incluidos, arquitectura de origen (Fase 3), campaña de fallos de origen (Fase 2/4) — convención inspirada en `[Lavin-2015-NAB]`.
+- [x] ✅ **Verificado 2026-09-15:** lo cubre `banco.datasets` (ventana, stride, granularidad, estadísticos, rango, campaña, partición, notas). Versionar cada dataset generado con metadatos: ventana, stride, granularidad, estadísticos incluidos, arquitectura de origen (Fase 3), campaña de fallos de origen (Fase 2/4) — convención inspirada en `[Lavin-2015-NAB]`.
 - [x] ~~Definir el particionamiento train/test~~ — **resuelto 2026-09-05 (doc 13 §II.4), y es de tres vías:** `entrenamiento` (NORMAL largo, cubriendo el rango completo de tasas del controlador) · `calibración` (NORMAL posterior y disjunto, separado por una purga de ancho W, del que sale el umbral) · `evaluación` (las campañas íntegras, nunca tocadas antes de reportar). «Por campaña» sigue vivo pero como **ablación dentro de la evaluación** —reservar tipos de fallo para responder «¿generaliza a uno que no vio?»—, no como la partición. Implementación en T-039.
 - [ ] Generar, además del ventaneo de inferencia, **cortes del histórico de entrenamiento por horizonte** (corto/medio/largo, definidos junto con Fase 7 §3.4) — es una variable experimental nueva (`TESIS.md` OE 1.2.3), distinta del tamaño de ventana de entrada: aquí se trata de cuánta historia `NORMAL` se le da al modelo para entrenar, no de cuántos pasos ve por inferencia.
 
@@ -126,4 +170,4 @@ Organizar el catálogo en las 4 familias mencionadas por `PlanTrabajo.txt`, con 
 - El job de transformación es parametrizable (no hay valores de ventana/estadístico hardcodeados sin justificación documentada).
 
 ---
-*Última edición: 2026-09-05 · Versión del plan: 0.14.0*
+*Última edición: 2026-09-09 · Versión del plan: 0.16.0*

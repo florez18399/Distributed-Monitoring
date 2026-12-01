@@ -1,0 +1,44 @@
+{
+  "campana": "c-103-a-propagacion",
+  "descripcion": "Grupo A·2 y 3: conmuta la propagacion y con ella en que columna aparece el fallo — objetivo por rol `entrada` = `catalog-api` en arq-a. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "a",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "catalog-api"
+      },
+      "mecanismo": "propagacion",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "propagacion",
+      "objetivo": {
+        "nodo": "catalog-api"
+      },
+      "mecanismo": "propagacion",
+      "actuador": "endpoint-admin",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 300,
+        "meseta_s": 900,
+        "bajada_s": 300
+      },
+      "etiqueta": "degradacion",
+      "notas": "Grupo A·2 y 3: conmuta la propagacion y con ella en que columna aparece el fallo",
+      "parametros": {
+        "politica_dependencia": {
+          "a": "parcial"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "campana": "c-111-c-vecino-ruidoso",
+  "descripcion": "Grupo B·13. El mas probable que falle: el host va al 21 % y puede no haber escasez que disputar — objetivo por rol `intermedio` = `auth-c` en arq-c. Intensidades derivadas como fraccion/factor del propio nodo, para que el valor NORMALIZADO sea identico en las cuatro arquitecturas.",
+  "arquitectura": "c",
+  "base_tiempo": "reloj",
+  "aceleracion": 150,
+  "eventos": [
+    {
+      "id": "control",
+      "objetivo": {
+        "nodo": "auth-c"
+      },
+      "mecanismo": "vecino-ruidoso",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 0,
+        "meseta_s": 600
+      },
+      "etiqueta": "normal",
+      "notas": "Control negativo: nada inyectado. Da la linea base del objetivo y permite distinguir si el detector reacciona a la anomalia o a la campana."
+    },
+    {
+      "id": "vecino-ruidoso",
+      "objetivo": {
+        "nodo": "auth-c"
+      },
+      "mecanismo": "vecino-ruidoso",
+      "actuador": "chaos-mesh",
+      "perfil": {
+        "inicio_s": 900,
+        "subida_s": 120,
+        "meseta_s": 900,
+        "bajada_s": 120
+      },
+      "etiqueta": "anomalia",
+      "notas": "Grupo B·13. El mas probable que falle: el host va al 21 % y puede no haber escasez que disputar",
+      "parametros": {
+        "stress.cpu_workers": {
+          "a": 2
+        },
+        "stress.cpu_load": {
+          "a": 85
+        }
+      }
+    }
+  ]
+}
